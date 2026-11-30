@@ -24,20 +24,34 @@ dep as materialized (
 base as materialized (   -- balance at the end of the day before d0
   select etm, sum(amt) as bal0 from dep where d < (select d0 from p) group by 1
 ),
-days as materialized (
-  select pil.etm, g.d::date as d,
-         coalesce(b.bal0, 0) + coalesce(sum(dp.amt) over (partition by pil.etm order by g.d rows unbounded preceding), 0) as bal
+runbal as materialized (   -- balance after each deposit day inside the range
+  select dp.etm, coalesce(b.bal0, 0) + sum(dp.amt) over (partition by dp.etm order by dp.d) as bal
+  from dep dp left join base b on b.etm = dp.etm
+  where dp.d >= (select d0 from p)
+),
+cand as materialized (     -- perf: only pilots whose balance is 0 or less at some point can be 0 DP
+  select pil.etm
   from pil
-  cross join generate_series((select d0 from p), current_date, interval '1 day') g(d)
   left join base b on b.etm = pil.etm
-  left join dep dp on dp.etm = pil.etm and dp.d = g.d::date
+  left join (select etm, min(bal) as mb from runbal group by 1) r on r.etm = pil.etm
+  where least(coalesce(b.bal0, 0), coalesce(r.mb, coalesce(b.bal0, 0))) <= 0
+),
+days as materialized (
+  select c.etm, g.d::date as d,
+         coalesce(b.bal0, 0) + coalesce(sum(dp.amt) over (partition by c.etm order by g.d rows unbounded preceding), 0) as bal
+  from cand c
+  cross join generate_series((select d0 from p), current_date, interval '1 day') g(d)
+  left join base b on b.etm = c.etm
+  left join dep dp on dp.etm = c.etm and dp.d = g.d::date
+),
+r14 as materialized (   -- rolling 14-day max balance ending each day
+  select etm, d, max(bal) over (partition by etm order by d rows between 13 preceding and current row) as max14
+  from days
 ),
 w as (
-  select pw.wk, pw.etm, pw.city, max(dd.bal) as max_dep_14d
+  select pw.wk, pw.etm, pw.city, r.max14 as max_dep_14d
   from pw
-  join days dd on dd.etm = pw.etm
-              and dd.d between least(pw.wk + 6, current_date) - 13 and least(pw.wk + 6, current_date)
-  group by 1, 2, 3
+  join r14 r on r.etm = pw.etm and r.d = least(pw.wk + 6, current_date)
 )
 select w.wk                                         as week,
        w.etm                                        as partner_et_id,
