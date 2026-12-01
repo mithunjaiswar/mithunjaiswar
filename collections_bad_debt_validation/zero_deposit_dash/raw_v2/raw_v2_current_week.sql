@@ -964,5 +964,5 @@ select
   coalesce(v.garage, 'No') as "Car in Garage"   -- 24-Nov: FW
 from v
 where (select 1 / (count(*) / 100) from rec_day where d = current_date - 1) is not null
-  and (select 1 / (count(distinct driver_id) / 5000) from lod where d >= current_date - 1) is not null and (select 1 / (count(*) / 1000) from ss) is not null
+  and (select 1 / (count(distinct driver_id) / 5000) from lod where d >= current_date - 1) is not null and (select 1 / (count(*) / 1000) from ss) is not null and (select 1 / (count(*) / 100000) from dep_tot) is not null and (select 1 / (count(distinct d) / 7) from rec_day where d between current_date - 7 and current_date - 1) is not null and (select 1 / (count(*) / 5000) from mvw where wk = date_trunc('week', current_date)::date - 7) is not null
 order by v."Week", v."City", v."Employee ID"
