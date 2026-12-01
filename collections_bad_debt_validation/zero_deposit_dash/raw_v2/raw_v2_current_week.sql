@@ -1,3 +1,5 @@
+-- 1-Dec perf (from EXPLAIN ANALYZE): fleet_driver read once (fd_all), deposits summed once for all pilots (dep_tot),
+--   account_ledger filtered by week first (lwos) - these were index lookups x 14.5K pilots (~250 s). + guard: fail if ssot is empty (mid-refresh).
 -- raw_v2 CURRENT WEEK ONLY (registry row 4, hourly). Same logic as raw_v2_unified.sql; 1-Dec perf split:
 --   output = this week only (last week rows are loaded once on Monday by raw_v2_last_week.sql below the current block);
 --   internal window = 2 weeks (was 3) - last week is still built for "Prev Sunday surpass", "Uber Trips Last Week", L2W, etc.
@@ -52,11 +54,11 @@ lod as materialized (
   from hissab_driver_live_os h
   where h.date >= (date_trunc('week', current_date)::date - 8) and h.date <= current_date and h.is_active = 1
 ),
-lod_drv as materialized (select distinct driver_id from lod),
+lod_drv as materialized (select distinct driver_id from lod), fd_all as materialized (select id, employee_id, name from fleet_driver),
 fdr as materialized (   -- driver id <-> ETM
-  select f.id as driver_id, f.employee_id as etm from fleet_driver f where f.id in (select driver_id from lod_drv)
+  select f.id as driver_id, f.employee_id as etm from fd_all f where f.id in (select driver_id from lod_drv)
   union
-  select f.id, f.employee_id from fleet_driver f where f.employee_id in (select etm from mvw)
+  select f.id, f.employee_id from fd_all f where f.employee_id in (select etm from mvw)
 ),
 lod_e as materialized (select l.*, f.etm from lod l join fdr f on f.driver_id = l.driver_id),
 act as materialized (   -- open car allocations now (Agent_action population + Has Car Now)
@@ -92,7 +94,7 @@ pop as materialized (
 ),
 -- ---------- attributes for pilots that are only in live OS (not in the dashboard rows that week) ----------
 pop_drv as materialized (   -- 20-Nov perf: every fleet_driver id of the population (to read big tables only for these pilots)
-  select f.id as driver_id, f.employee_id as etm from fleet_driver f where f.employee_id in (select distinct etm from pop)
+  select f.id as driver_id, f.employee_id as etm from fd_all f where f.employee_id in (select etm from pop)
 ),
 mdr as materialized (   -- 20-Nov perf: mv_daily_recovery read ONCE (8 weeks, 5 types); rec_day / recw / lastpaid / pay_day come from here
   select r.employee_id, r.date, r.recovery_type, r.amount
@@ -137,7 +139,7 @@ dep_tot as materialized (   -- index-only scan (filter must match idx_mdr_dep_va
   select d.employee_id as etm, sum(d.amount) as dep_now
   from mv_deposits_raw d
   where d.deposit_type::text <> all (array['OWNNOW_TO_OWNNOW','SD_TO_OWNNOW']::text[])
-    and d.employee_id in (select etm from pop)   -- 20-Nov perf: only the population (was every pilot ever, ~15 s)
+    and true   -- 20-Nov perf: only the population (was every pilot ever, ~15 s)
   group by 1
 ),
 dep_day as materialized (   -- deposits dated inside the 4 weeks (to rebuild the deposit on each day)
@@ -188,7 +190,7 @@ rcase as materialized (
   left join rclose ls on ls.recovery_id = a.id   -- 18-Nov: one pass over the logs instead of a lateral per case (same rows, 22 s -> 2 s)
   join fleet_driver fd on fd.id = a.driver_id
   where a.activation_date < date_trunc('week', current_date)::date + 7
-    and fd.employee_id in (select etm from pop)
+    and a.driver_id in (select driver_id from pop_drv)
 ),
 rc_wk as materialized (   -- case open at any time in the week
   select w.wk, r.etm, min(r.start_date) as rc_start, max(r.close_date) as rc_close,
@@ -431,7 +433,7 @@ prevs7 as materialized (select "Week" + 7 as wk, "Employee ID" as etm from r0 wh
 cw as materialized (select date_trunc('week', current_date)::date as wk, current_date - 1 as yd),
 drv as materialized (   -- name (latest driver id of the ETM)
   select distinct on (fd.employee_id) fd.employee_id as etm, fd.id as driver_id, fd.name
-  from fleet_driver fd where fd.employee_id in (select etm from pop)
+  from fd_all fd where fd.employee_id in (select etm from pop)
   order by fd.employee_id, fd.id desc
 ),
 lead as materialized (
@@ -535,14 +537,14 @@ lastpaid as materialized (
 ),
 lwos as materialized (   -- previous hisaab week closing OS (ledger) -> row week = ledger week + 7
   select fd.employee_id as etm, (os.week_start_date::date + 7) as wk, sum(os.total_os)::int as os
-  from (select driver_id as partner_id, week_start_date, total_os from account_ledger
+  from (select driver_id as partner_id, week_start_date, total_os from (select driver_id, week_start_date, total_os from account_ledger where week_start_date >= date_trunc('week', current_date) - interval '14 days' and week_start_date < date_trunc('week', current_date) offset 0) al0
         where week_start_date >= date_trunc('week', current_date) - interval '14 days' and week_start_date < date_trunc('week', current_date)
           and driver_id in (select driver_id from pop_drv)   -- 20-Nov perf
         union all
         select partner_id, week_start_date, total_os from fleet_leasing_total_os
         where created_at >= timestamptz '2026-09-01' and created_at >= date_trunc('week', current_date) - interval '14 days' and week_start_date >= date_trunc('week', current_date) - interval '14 days' and week_start_date < date_trunc('week', current_date)
           and partner_id in (select driver_id from pop_drv)) os   -- 20-Nov perf
-  join fleet_driver fd on fd.id = os.partner_id
+  join fd_all fd on fd.id = os.partner_id
   group by 1, 2
 ),
 jama as materialized (   -- last car return (only pilots with no car now); 21-Nov: from ss (ssot) instead of car_allocation
@@ -962,5 +964,5 @@ select
   coalesce(v.garage, 'No') as "Car in Garage"   -- 24-Nov: FW
 from v
 where (select 1 / (count(*) / 100) from rec_day where d = current_date - 1) is not null
-  and (select 1 / (count(distinct driver_id) / 5000) from lod where d >= current_date - 1) is not null
+  and (select 1 / (count(distinct driver_id) / 5000) from lod where d >= current_date - 1) is not null and (select 1 / (count(*) / 1000) from ss) is not null
 order by v."Week", v."City", v."Employee ID"
