@@ -1,7 +1,7 @@
 -- Central Car Recovery Dash -> RawData (registry collections_queries row 18)
 -- 02-Dec: same logic as recovery_rawdata_old.sql. Only change: TAT of a closed tag (111/112/113) with no close log
 --   ends at updated_at (was today -> 159 Cancelled cases kept growing). Keep-filter unchanged (close log based).
--- Perf only: recovery_status_logs read once (GROUP BY) instead of 2 laterals per case; filter before per-case lookups.
+-- Perf only: 5 per-case LATERAL lookups -> set-based joins computed once; recovery_status_logs read once (GROUP BY) instead of 2 laterals per case; filter before per-case lookups.
 WITH logs AS MATERIALIZED (
     SELECT
         sl.recovery_id,
@@ -29,7 +29,47 @@ base AS MATERIALIZED (
     ) x
     WHERE x.log_close IS NULL
        OR x.log_close::DATE >= DATE_TRUNC('week', CURRENT_DATE)::DATE - INTERVAL '63 days'
+),
+team_pick AS MATERIALIZED (   -- latest car team on/before the case start
+    SELECT DISTINCT ON (a.id) a.id, fct.team_id
+    FROM base a
+    JOIN fleet_car_team fct ON fct.car_id = a.car_id
+         AND fct.start_date <= a.activation_date
+         AND fct.start_date <= COALESCE(fct.end_date, CURRENT_DATE)
+    ORDER BY a.id, fct.start_date DESC
+),
+ra_pick AS MATERIALIZED (     -- latest audit of the case
+    SELECT DISTINCT ON (ra.recovery_id) ra.recovery_id, ra.datetime AS audit_dt
+    FROM recovery_audit ra
+    WHERE ra.recovery_id IN (SELECT id FROM base)
+    ORDER BY ra.recovery_id, ra.id DESC
+),
+drh_pick AS MATERIALIZED (    -- latest payment habit 2+ weeks before the case week
+    SELECT DISTINCT ON (a.id) a.id, drh.payment_habit
+    FROM base a
+    JOIN driver_repayment_habit drh ON drh.driver_id = a.driver_id
+         AND drh.week_start_date <= DATE_TRUNC('week', a.activation_date) - INTERVAL '14 days'
+    ORDER BY a.id, drh.id DESC
+),
+sd_pick AS MATERIALIZED (     -- deposit before the case week
+    SELECT a.id, SUM(a2.amount) AS sd_amount
+    FROM base a
+    JOIN mv_deposits_raw a2 ON a2.driver_id = a.driver_id
+         AND a2.deposit_type NOT IN ('OWNNOW_TO_OWNNOW', 'SD_TO_OWNNOW')
+         AND a2.date::DATE < DATE_TRUNC('week', a.activation_date)::DATE
+    GROUP BY a.id
+),
+alloc_pick AS MATERIALIZED (  -- latest allocation of the car on/before the case start
+    SELECT DISTINCT ON (a.id) a.id,
+        COALESCE(cd.date::DATE, DATE_TRUNC('week', CURRENT_DATE)::DATE + INTERVAL '7 days')::TEXT AS jama_date, ca.driver_id
+    FROM base a
+    JOIN car_allocation ca ON ca.car_id = a.car_id
+         AND ca.deactivation_date IS NULL AND ca.driver_id IS NOT NULL
+         AND ca.allocation_date <= a.activation_date
+    LEFT JOIN car_deallocation cd ON cd.id = ca.deallocation_id
+    ORDER BY a.id, ca.id DESC
 )
+
 SELECT
     a.id AS recovery_id,
     DATE_TRUNC('week', a.activation_date)::DATE AS week_start,
@@ -95,54 +135,16 @@ SELECT
 FROM base a
 LEFT JOIN fleet_car fcar ON fcar.id = a.car_id
 LEFT JOIN fleet_driver fd ON fd.id = a.driver_id
-LEFT JOIN LATERAL (
-    SELECT fct.team_id
-    FROM fleet_car_team fct
-    WHERE fct.car_id = a.car_id
-        AND fct.start_date <= a.activation_date
-        AND fct.start_date <= COALESCE(fct.end_date, CURRENT_DATE)
-    ORDER BY fct.start_date DESC
-    LIMIT 1
-) team ON TRUE
+LEFT JOIN team_pick team ON team.id = a.id
 LEFT JOIN fleet_team ft ON ft.id = team.team_id
 LEFT JOIN fleet_company_loc fcl ON fcl.id = ft.loc_id
 LEFT JOIN fleet_city fcity ON fcity.id = ft.city_id
 LEFT JOIN auth_user au ON au.id = a.created_by
 LEFT JOIN everest_employee ee ON a.recovery_agent_id = ee.id
-LEFT JOIN LATERAL (
-    SELECT ra.datetime AS audit_dt
-    FROM recovery_audit ra
-    WHERE ra.recovery_id = a.id
-    ORDER BY ra.id DESC
-    LIMIT 1
-) ra ON TRUE
-LEFT JOIN LATERAL (
-    SELECT drh.payment_habit
-    FROM driver_repayment_habit drh
-    WHERE drh.driver_id = a.driver_id
-        AND drh.week_start_date <= DATE_TRUNC('week', a.activation_date) - INTERVAL '14 days'
-    ORDER BY drh.id DESC
-    LIMIT 1
-) drh ON TRUE
-LEFT JOIN LATERAL (
-    SELECT SUM(a2.amount) AS sd_amount
-    FROM mv_deposits_raw a2
-    WHERE a2.driver_id = a.driver_id
-        AND a2.deposit_type NOT IN ('OWNNOW_TO_OWNNOW', 'SD_TO_OWNNOW')
-        AND a2.date::DATE < DATE_TRUNC('week', a.activation_date)::DATE
-) sd ON TRUE
+LEFT JOIN ra_pick ra ON ra.recovery_id = a.id
+LEFT JOIN drh_pick drh ON drh.id = a.id
+LEFT JOIN sd_pick sd ON sd.id = a.id
 LEFT JOIN car_checkin cc ON cc.id = a.checkin_id
-LEFT JOIN LATERAL (
-    SELECT
-        COALESCE(cd.date::DATE, DATE_TRUNC('week', CURRENT_DATE)::DATE + INTERVAL '7 days')::TEXT AS jama_date, ca.driver_id
-    FROM car_allocation ca
-    LEFT JOIN car_deallocation cd ON cd.id = ca.deallocation_id
-    WHERE ca.deactivation_date IS NULL
-        AND ca.driver_id IS NOT NULL
-        AND ca.car_id = a.car_id
-        AND ca.allocation_date <= a.activation_date
-    ORDER BY ca.id DESC
-    LIMIT 1
-) alloc ON TRUE
+LEFT JOIN alloc_pick alloc ON alloc.id = a.id
 LEFT JOIN fleet_driver fd2 ON fd2.id = alloc.driver_id
 ORDER BY 1
