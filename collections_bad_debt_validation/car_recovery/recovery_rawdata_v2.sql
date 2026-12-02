@@ -120,18 +120,26 @@ gw AS MATERIALIZED (
         MAX(CASE WHEN wk_ago = 1 THEN 1 ELSE 0 END) AS w1,   MAX(CASE WHEN wk_ago = 0 THEN 1 ELSE 0 END) AS w0
     FROM gps GROUP BY car_id
 ),
-os_pick AS MATERIALIZED (      -- OS at case week + latest OS (index lookup per partner)
-    SELECT p.id, p.pid, oi.total_os AS os_init, oc.total_os AS os_cur
-    FROM pp p
-    LEFT JOIN LATERAL (
-        SELECT o.total_os FROM fleet_leasing_total_os o
-        WHERE o.partner_id = p.pid AND o.week_start_date <= DATE_TRUNC('week', p.activation_date)::DATE
-        ORDER BY o.week_start_date DESC, o.id DESC LIMIT 1) oi ON TRUE
-    LEFT JOIN LATERAL (
-        SELECT o.total_os FROM fleet_leasing_total_os o
-        WHERE o.partner_id = p.pid AND o.week_start_date <= DATE_TRUNC('week', CURRENT_DATE)::DATE
-        ORDER BY o.week_start_date DESC, o.id DESC LIMIT 1) oc ON TRUE
-    WHERE p.pid IS NOT NULL
+flt AS MATERIALIZED (          -- weekly OS rows of case partners (one pass; table is a hypertable, per-partner lookups are slow)
+    SELECT o.partner_id, o.week_start_date, o.id, o.total_os
+    FROM fleet_leasing_total_os o
+    WHERE o.week_start_date >= DATE '2025-01-01'
+      AND o.week_start_date <= DATE_TRUNC('week', CURRENT_DATE)::DATE
+      AND o.partner_id IN (SELECT pid FROM pp)
+),
+os_init AS MATERIALIZED (      -- OS at case week (latest week <= case week)
+    SELECT DISTINCT ON (p.id) p.id, f.total_os
+    FROM pp p JOIN flt f ON f.partner_id = p.pid AND f.week_start_date <= DATE_TRUNC('week', p.activation_date)::DATE
+    ORDER BY p.id, f.week_start_date DESC, f.id DESC
+),
+os_cur AS MATERIALIZED (       -- latest OS
+    SELECT DISTINCT ON (f.partner_id) f.partner_id, f.total_os
+    FROM flt f
+    ORDER BY f.partner_id, f.week_start_date DESC, f.id DESC
+),
+os_pick AS MATERIALIZED (
+    SELECT p.id, oi.total_os AS os_init, oc.total_os AS os_cur
+    FROM pp p LEFT JOIN os_init oi ON oi.id = p.id LEFT JOIN os_cur oc ON oc.partner_id = p.pid
 )
 
 SELECT
