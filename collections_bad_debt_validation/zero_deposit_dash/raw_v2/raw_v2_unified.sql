@@ -100,7 +100,7 @@ calls as materialized (   -- 20-Nov perf: collections_calling_data_raw read ONCE
   select c.partner_et_id, c.date, c.week_start, c.attempt_count, c.connect_count, c.last_attempt_time, c.last_connect_time, c.last_subdisposition
   from public.collections_calling_data_raw c
   where c.week_start >= date_trunc('week', current_date)::date - 14
-    and (c.city is distinct from 'Mumbai' or c.campaign_id = '277')   -- 24-Nov: Mumbai = only Outbound_Hawkeye_Driver_Manager_Mumbai (crm.lead_campaign 277)
+    and (c.city is distinct from 'Mumbai' or c.campaign_id in ('277', '456'))   -- 02-Dec: + ELC_OB_Mumbai (456)   -- 24-Nov: Mumbai = only Outbound_Hawkeye_Driver_Manager_Mumbai (crm.lead_campaign 277)
 ),
 mcl as materialized (   -- 20-Nov perf: calling masterlist read ONCE (4 weeks); cml / remarks come from here
   select m.week, m.partner_et_id, m.date, m.snapshot_date, m.loaded_at, m.agent_username, m.actioning_type,
