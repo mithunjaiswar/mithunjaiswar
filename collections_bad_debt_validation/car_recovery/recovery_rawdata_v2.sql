@@ -197,7 +197,7 @@ SELECT
         ELSE COALESCE(a.l_attempts, 0)
     END AS attempt_count,
     TO_CHAR(NOW() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI:SS') AS last_updated,
-    -- AF:BA
+    -- AF:AY (product_type_v2 = sheet formula in AZ, old flag moved to BA)
     ROUND(EXTRACT(EPOCH FROM (COALESCE(a.l_closed_ts, (DATE_TRUNC('week', CURRENT_DATE)::DATE + 7)::TIMESTAMP) - a.l_agent_assigned_at))) AS agent_to_complete_tat_seconds,
     ROUND(COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS collected_amount,
     COALESCE(gw.w11,0) AS gps_w11, COALESCE(gw.w10,0) AS gps_w10, COALESCE(gw.w9,0) AS gps_w9, COALESCE(gw.w8,0) AS gps_w8,
@@ -205,24 +205,13 @@ SELECT
     COALESCE(gw.w3,0) AS gps_w3,   COALESCE(gw.w2,0) AS gps_w2,   COALESCE(gw.w1,0) AS gps_w1, COALESCE(gw.w0,0) AS gps_w0,
     1 AS "A",
     CASE
-        WHEN ft.bv_pm_map_id IN (11,12,13,19) THEN 'EV'
-        WHEN ft.bv_pm_map_id IN (14,6) THEN 'EIP'
-        WHEN ft.bv_pm_map_id IN (7) THEN 'D2O'
-        WHEN ft.bv_pm_map_id IN (18) THEN 'Own Now'
-        WHEN ft.bv_pm_map_id IN (1) THEN 'Revenue Share'
-        WHEN ft.bv_pm_map_id IN (3) THEN 'Fixed Pay'
-        WHEN ft.bv_pm_map_id IN (8) THEN 'ETS'
-        WHEN ft.bv_pm_map_id IN (9) THEN 'Intercity'
-        WHEN ft.bv_pm_map_id IN (10) THEN 'Last Mile Delivery'
-        ELSE 'SINGLE'
-    END AS product_type_v2,
-    CASE
         WHEN tatd < 3  THEN 'Pending <3 days'
         WHEN tatd < 8  THEN 'Pending 3-7 Days'
         WHEN tatd < 16 THEN 'Pending 08-16 Days'
         WHEN tatd < 30 THEN 'Pending 16-30 Days'
         ELSE 'Pending > 30 Days'
     END AS cohort,
+    NULL AS total_os,
     ROUND(COALESCE(oi.total_os, 0), 2) AS os_at_initiation,
     ROUND(COALESCE(oc.total_os, 0), 2) AS current_os,
     ROUND(COALESCE(oi.total_os, 0) + COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS os_init_plus_recovered
