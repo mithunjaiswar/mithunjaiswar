@@ -97,12 +97,18 @@ rg as materialized (
   where r.end_date is null and r.min_trips = 0
 ),
 -- Own_Now_Rental sheet, column "Wagon R 2023"
-onr(city, on_rent) as (values ('Mumbai', 975), ('Pune', 950), ('Chennai', 1000), ('Kolkata', 975),
-                              ('Hyderabad', 1000), ('Bangalore', 950), ('Delhi NCR', 950)),
+onr as (
+  select 'Mumbai' as city, 975 as on_rent union all select 'Pune', 950 union all select 'Chennai', 1000
+  union all select 'Kolkata', 975 union all select 'Hyderabad', 1000 union all select 'Bangalore', 950
+  union all select 'Delhi NCR', 950
+),
 -- Ameyo Lead Ids sheet
-amy(city, ameyo_lead_id, ameyo_campaign_id) as (values ('Bangalore', 31239, 907), ('Chennai', 31245, 651),
-       ('Delhi NCR', 31240, 843), ('Hyderabad', 31241, 523), ('Kolkata', 31242, 903),
-       ('Mumbai', 31243, 886), ('Pune', 31244, 905)),
+amy as (
+  select 'Bangalore' as city, 31239 as ameyo_lead_id, 907 as ameyo_campaign_id
+  union all select 'Chennai', 31245, 651 union all select 'Delhi NCR', 31240, 843
+  union all select 'Hyderabad', 31241, 523 union all select 'Kolkata', 31242, 903
+  union all select 'Mumbai', 31243, 886 union all select 'Pune', 31244, 905
+),
 -- referral_cohorts
 rf as materialized (
   select r.driver_id, r.id as referral_id, r.onboarded_driver_id, r.created_at::date as ref_date
@@ -141,7 +147,7 @@ cd as materialized (
 ),
 cl_last as materialized (
   select distinct on (lead_id) lead_id, ameyo_disposition as last_disp, call_date as last_disp_date,
-         case when call_back_time ~ '^\d{4}-\d{2}-\d{2}' then left(call_back_time, 10)::date end as schedule_date
+         case when call_back_time like '____-__-__%' then cast(left(call_back_time, 10) as date) end as schedule_date
   from cd where mapper = 'lch'
   order by lead_id, call_start_time desc
 ),
