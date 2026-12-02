@@ -1,10 +1,7 @@
 -- Central Car Recovery Dash -> RawData (registry collections_queries row 18)
--- 02-Dec fix + perf:
---  1. TAT: closed cases (rec_tags 111/112/113) end at the close date = last close log, else updated_at
---     (was: only the close log, so 159 Cancelled cases with no close log counted TAT till today).
---  2. Keep-filter uses the same close date (closed > 63 days ago drop out, like every other closed case).
---  3. recovery_status_logs read ONCE (one GROUP BY) instead of 2 lateral lookups per case,
---     and cases are filtered BEFORE the per-case lookups (team, audit, habit, deposit, allocation).
+-- 02-Dec: same logic as recovery_rawdata_old.sql. Only change: TAT of a closed tag (111/112/113) with no close log
+--   ends at updated_at (was today -> 159 Cancelled cases kept growing). Keep-filter unchanged (close log based).
+-- Perf only: recovery_status_logs read once (GROUP BY) instead of 2 laterals per case; filter before per-case lookups.
 WITH logs AS MATERIALIZED (
     SELECT
         sl.recovery_id,
@@ -30,8 +27,8 @@ base AS MATERIALIZED (
         FROM recovery_cars a
         LEFT JOIN logs l ON l.recovery_id = a.id
     ) x
-    WHERE x.l_keep_close IS NULL
-       OR x.l_keep_close::DATE >= DATE_TRUNC('week', CURRENT_DATE)::DATE - INTERVAL '63 days'
+    WHERE x.log_close IS NULL
+       OR x.log_close::DATE >= DATE_TRUNC('week', CURRENT_DATE)::DATE - INTERVAL '63 days'
 )
 SELECT
     a.id AS recovery_id,
@@ -39,8 +36,8 @@ SELECT
     COALESCE(DATE_TRUNC('week', a.l_closed_ts)::DATE, (DATE_TRUNC('week', CURRENT_DATE)::DATE + INTERVAL '7 days')::DATE) AS close_week,
     a.activation_date::DATE AS start_date,
     COALESCE(a.l_closed_ts::DATE, (DATE_TRUNC('week', CURRENT_DATE)::DATE + INTERVAL '7 days')::DATE) AS close_date,
-    (COALESCE(a.l_closed_ts::DATE, CURRENT_DATE) - a.activation_date::DATE) AS tat_days,
-    EXTRACT(EPOCH FROM (COALESCE(a.l_closed_ts, NOW()) - a.activation_date)) AS tat_seconds,
+    (COALESCE(a.log_close::DATE, a.l_closed_ts::DATE, CURRENT_DATE) - a.activation_date::DATE) AS tat_days,
+    EXTRACT(EPOCH FROM (COALESCE(a.log_close, a.l_closed_ts, NOW()) - a.activation_date)) AS tat_seconds,
     fcity.name AS city,
     COALESCE(fcl.location, '') AS location,
     CASE
