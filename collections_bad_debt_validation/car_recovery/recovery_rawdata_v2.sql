@@ -205,7 +205,7 @@ SELECT
     END AS attempt_count,
     TO_CHAR(NOW() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI:SS') AS last_updated,
     -- AF:AY (product_type_v2 = sheet formula in AZ, old flag moved to BA)
-    ROUND(EXTRACT(EPOCH FROM (COALESCE(a.l_closed_ts, (DATE_TRUNC('week', CURRENT_DATE)::DATE + 7)::TIMESTAMP) - a.l_agent_assigned_at))) AS agent_to_complete_tat_seconds,
+    EXTRACT(EPOCH FROM (DATE_TRUNC('second', COALESCE(a.l_closed_ts, (DATE_TRUNC('week', CURRENT_DATE)::DATE + 7)::TIMESTAMP)) - DATE_TRUNC('second', a.l_agent_assigned_at)))::BIGINT AS agent_to_complete_tat_seconds,
     ROUND(COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS collected_amount,
     COALESCE(gw.w11,0) AS gps_w11, COALESCE(gw.w10,0) AS gps_w10, COALESCE(gw.w9,0) AS gps_w9, COALESCE(gw.w8,0) AS gps_w8,
     COALESCE(gw.w7,0) AS gps_w7,   COALESCE(gw.w6,0) AS gps_w6,   COALESCE(gw.w5,0) AS gps_w5, COALESCE(gw.w4,0) AS gps_w4,
