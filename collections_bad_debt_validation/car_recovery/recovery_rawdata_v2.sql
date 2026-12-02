@@ -125,7 +125,7 @@ flt AS MATERIALIZED (          -- weekly OS rows of case partners (one pass; tab
     FROM fleet_leasing_total_os o
     WHERE o.week_start_date >= DATE '2025-01-01'
       AND o.week_start_date <= DATE_TRUNC('week', CURRENT_DATE)::DATE
-      AND o.partner_id IN (SELECT pid FROM pp)
+      AND (o.partner_id + 0) IN (SELECT pid FROM pp)   -- +0: force one hash pass, not per-chunk index probes
 ),
 os_init AS MATERIALIZED (      -- OS at case week (latest week <= case week)
     SELECT DISTINCT ON (p.id) p.id, f.total_os
