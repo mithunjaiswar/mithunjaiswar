@@ -120,19 +120,18 @@ gw AS MATERIALIZED (
         MAX(CASE WHEN wk_ago = 1 THEN 1 ELSE 0 END) AS w1,   MAX(CASE WHEN wk_ago = 0 THEN 1 ELSE 0 END) AS w0
     FROM gps GROUP BY car_id
 ),
-os_init AS MATERIALIZED (     -- OS at the case week (latest total_os week <= case week)
-    SELECT DISTINCT ON (p.id) p.id, o.total_os
+os_pick AS MATERIALIZED (      -- OS at case week + latest OS (index lookup per partner)
+    SELECT p.id, p.pid, oi.total_os AS os_init, oc.total_os AS os_cur
     FROM pp p
-    JOIN fleet_leasing_total_os o ON o.partner_id = p.pid
-         AND o.week_start_date <= DATE_TRUNC('week', p.activation_date)::DATE
-    ORDER BY p.id, o.week_start_date DESC, o.id DESC
-),
-os_cur AS MATERIALIZED (      -- latest OS
-    SELECT DISTINCT ON (o.partner_id) o.partner_id, o.total_os
-    FROM fleet_leasing_total_os o
-    WHERE o.partner_id IN (SELECT pid FROM pp)
-      AND o.week_start_date <= DATE_TRUNC('week', CURRENT_DATE)::DATE
-    ORDER BY o.partner_id, o.week_start_date DESC, o.id DESC
+    LEFT JOIN LATERAL (
+        SELECT o.total_os FROM fleet_leasing_total_os o
+        WHERE o.partner_id = p.pid AND o.week_start_date <= DATE_TRUNC('week', p.activation_date)::DATE
+        ORDER BY o.week_start_date DESC, o.id DESC LIMIT 1) oi ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT o.total_os FROM fleet_leasing_total_os o
+        WHERE o.partner_id = p.pid AND o.week_start_date <= DATE_TRUNC('week', CURRENT_DATE)::DATE
+        ORDER BY o.week_start_date DESC, o.id DESC LIMIT 1) oc ON TRUE
+    WHERE p.pid IS NOT NULL
 )
 
 SELECT
@@ -212,9 +211,9 @@ SELECT
         ELSE 'Pending > 30 Days'
     END AS cohort,
     NULL AS total_os,
-    ROUND(COALESCE(oi.total_os, 0), 2) AS os_at_initiation,
-    ROUND(COALESCE(oc.total_os, 0), 2) AS current_os,
-    ROUND(COALESCE(oi.total_os, 0) + COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS os_init_plus_recovered
+    ROUND(COALESCE(op.os_init, 0), 2) AS os_at_initiation,
+    ROUND(COALESCE(op.os_cur, 0), 2) AS current_os,
+    ROUND(COALESCE(op.os_init, 0) + COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS os_init_plus_recovered
 FROM base a
 LEFT JOIN fleet_car fcar ON fcar.id = a.car_id
 LEFT JOIN fleet_driver fd ON fd.id = a.driver_id
@@ -233,7 +232,6 @@ LEFT JOIN fleet_driver fd2 ON fd2.id = alloc.driver_id
 LEFT JOIN pp ON pp.id = a.id
 LEFT JOIN amt ON amt.id = a.id
 LEFT JOIN gw ON gw.car_id = a.car_id
-LEFT JOIN os_init oi ON oi.id = a.id
-LEFT JOIN os_cur oc ON oc.partner_id = pp.pid
+LEFT JOIN os_pick op ON op.id = a.id
 CROSS JOIN LATERAL (SELECT (COALESCE(a.log_close::DATE, a.l_closed_ts::DATE, CURRENT_DATE) - a.activation_date::DATE) AS tatd) t
 ORDER BY 1
