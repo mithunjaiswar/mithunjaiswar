@@ -1,8 +1,8 @@
 -- LPM (Central - LPM_DTO / Own Now) > D2O_Leads in one query (Superset).
 -- Same logic as sheet: Active_Pilots (DB) + formula cols V:AV + referral_cohorts + calling_data + D2O_Leads filter.
--- Manual sheet tables are inlined as VALUES (Own_Now_Rental col "Wagon R 2023", Ameyo Lead Ids, filter).
+-- Manual sheet tables are inlined as small UNION ALL selects: Own_Now_Rental col "Wagon R 2023", Ameyo Lead Ids, filter.
 -- Support_Interested_leads (manual list, not in DB) -> treated as 0.
-with act as materialized (
+with act as (
   select employee_id,
          max(city) as city,
          string_agg(distinct case when business_vertical_id = 2 and payment_model_id = 6 then 'DTO EV'
@@ -18,22 +18,22 @@ with act as materialized (
     and product_type in ('DTO', 'Own Now', 'leasing')
   group by employee_id
 ),
-eip as materialized (
+eip as (
   select distinct employee_id
   from analytics.ssot_alloc_dealloc_full
   where jama_date > current_date and cars_as_of_day_end > 1
 ),
-sg as materialized (
+sg as (
   select a.* from act a left join eip e on e.employee_id = a.employee_id where e.employee_id is null
 ),
-ids as materialized (
+ids as (
   select s.employee_id, fd.id as fd_id, fd.name
   from sg s join fleet_driver fd on fd.employee_id = s.employee_id
 ),
-nm as materialized (
+nm as (
   select distinct on (employee_id) employee_id, name from ids order by employee_id, fd_id desc
 ),
-cur as materialized (
+cur as (
   select distinct on (i.employee_id) i.employee_id, cl.car_id, fcar.car_number, cl.allocation_date::date as car_alloc_date
   from ids i
   join car_allocation cl on cl.driver_id = i.fd_id
@@ -41,26 +41,26 @@ cur as materialized (
   where cl.deallocation_id is null and cl.deactivation_date is null
   order by i.employee_id, cl.allocation_date desc
 ),
-lead as materialized (
+lead as (
   select i.employee_id, max(ld.lead_id) as lead_id
   from ids i join crm.lead_driver ld on ld.hawkeye_driver_id = i.fd_id
   where coalesce(ld.is_deleted, 0) = 0
   group by i.employee_id
 ),
-ph as materialized (
+ph as (
   select distinct on (i.employee_id) i.employee_id, dr.payment_habit
   from ids i join driver_repayment_habit dr on dr.driver_id = i.fd_id
   where dr.payment_habit is not null and dr.deactivation_date is null
     and dr.week_start_date >= current_date - 56
   order by i.employee_id, dr.week_start_date desc, dr.updated_at desc nulls last, dr.id desc
 ),
-cc as materialized (
+cc as (
   select s.employee_id,
          coalesce(c.car_id, s.ssot_car_id::bigint) as car_id,
          coalesce(c.car_number, s.ssot_car_number) as car_number
   from sg s left join cur c on c.employee_id = s.employee_id
 ),
-sd as materialized (
+sd as (
   select i.employee_id, sum(x.amt) as current_sd
   from ids i
   join (
@@ -75,17 +75,17 @@ sd as materialized (
   ) x on x.driver_id = i.fd_id
   group by i.employee_id
 ),
-cy as materialized (
+cy as (
   select car_id::bigint as car_id, extract(year from min(first_allocation))::int as model_year
   from public.ssot_total_cars where car_id in (select car_id from cc) group by car_id
 ),
-ct as materialized (
+ct as (
   select distinct on (car_id) car_id, total_tenure, car_max_tenure
   from car_tenure where car_id in (select car_id from cc)
   order by car_id, coalesce(updated_at, created_at) desc
 ),
 -- Rental_Guide (active rates, min_trips = 0); model key = car_type without '-'
-rg as materialized (
+rg as (
   select distinct ctn.name as city, replace(r.car_type, '-', '') as model_key, r.rent, r.driver_type, t.business_vertical
   from fleet_leasing_rentalguide r
   left join fleet_company_loc fc on r.loc_id = fc.id
@@ -110,18 +110,18 @@ amy as (
   union all select 'Mumbai', 31243, 886 union all select 'Pune', 31244, 905
 ),
 -- referral_cohorts
-rf as materialized (
+rf as (
   select r.driver_id, r.id as referral_id, r.onboarded_driver_id, r.created_at::date as ref_date
   from public.referral_driver_referrals r
   where r.entity_type = 'DRIVER' and r.driver_id is not null
 ),
-rconv as materialized (
+rconv as (
   select s.driver_id, max(s.allocation_date) as last_alloc_date
   from analytics.ssot_alloc_dealloc_full s
   where s.driver_id in (select onboarded_driver_id from rf where onboarded_driver_id is not null)
   group by s.driver_id
 ),
-ragg as materialized (
+ragg as (
   select i.employee_id,
          count(*) filter (where f.ref_date <  current_date - 15) as before_15d,
          count(*) filter (where f.ref_date >= current_date - 15) as last_15d,
@@ -132,7 +132,7 @@ ragg as materialized (
   group by i.employee_id
 ),
 -- calling_data (last 15 days, LPM campaigns)
-cd as materialized (
+cd as (
   select lch.lead_id, lch.call_start_time, lch.call_start_time::date as call_date, lch.call_back_time,
          lch.ameyo_disposition, 1 as attempted, 'lch' as mapper
   from crm.lead_callhistory lch
@@ -145,13 +145,13 @@ cd as materialized (
   where lcn.created_at_date >= current_date - interval '15 days'
     and lcn.campaign_id in (216,231,287,322,337,339,341,376,377,379,383,385,390,393)
 ),
-cl_last as materialized (
+cl_last as (
   select distinct on (lead_id) lead_id, ameyo_disposition as last_disp, call_date as last_disp_date,
          case when call_back_time like '____-__-__%' then cast(left(call_back_time, 10) as date) end as schedule_date
   from cd where mapper = 'lch'
   order by lead_id, call_start_time desc
 ),
-cl_days as materialized (
+cl_days as (
   select lead_id, count(distinct call_date) as attempt_days
   from cd
   where attempted = 1 and call_date >= date_trunc('week', current_date)::date
