@@ -218,7 +218,7 @@ SELECT
         WHEN tatd < 30 THEN 'Pending 16-30 Days'
         ELSE 'Pending > 30 Days'
     END AS cohort,
-    NULL AS total_os,
+    ''::text AS total_os,
     ROUND(COALESCE(op.os_init, 0), 2) AS os_at_initiation,
     ROUND(COALESCE(op.os_cur, 0), 2) AS current_os,
     ROUND(COALESCE(op.os_init, 0) + COALESCE(amt.collected_amount, 0)::NUMERIC, 2) AS os_init_plus_recovered
