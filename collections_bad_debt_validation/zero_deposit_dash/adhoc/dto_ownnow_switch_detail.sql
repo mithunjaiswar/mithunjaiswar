@@ -49,25 +49,20 @@ c as (
   group by f.employee_id, f.allocation_datetime
 )
 select date_trunc('week', f.ad)::date                         as allocation_week,
-       f.employee_id                                          as partner_et_id,
        f.ad                                                   as allocation_date,
-       f.category                                             as allocation_category,
-       case when f.product_type = 'DTO' then 'D2O' else f.product_type end as new_product,
+       f.city,
+       f.employee_id                                          as partner_et_id,
        f.prev_product,
-       f.prev_alloc_date,
-       f.prev_jama_date,
-       case when f.prev_jama_date is null or f.prev_jama_date >= f.ad then 0
-            else f.ad - f.prev_jama_date end                  as gap_days,
-       jn.join_date,
-       jn.join_category,
-       jn.join_product,
+       case when f.product_type = 'DTO' then 'D2O' else f.product_type end as new_product,
+       f.category                                             as "New_allocation_category",
        round(greatest(d.bal, jn.join_sd))                     as deposit_at_join,
+       case when f.prev_jama_date is null or f.prev_jama_date >= f.ad then 0
+            else f.ad - f.prev_jama_date end                  as "Product swith gap in days",
        case when greatest(d.bal, jn.join_sd) <= 0 then 'Yes' else 'No' end as zero_dp_join,
        c.attempts,
        c.connects,
        case when c.connects > 0 then 'Yes' else 'No' end      as connected,
-       f.car_number,
-       f.city
+       case when f.prev_product = 'Own Now' then 'No' else 'Yes' end as upsell
 from f
 left join jn on jn.employee_id = f.employee_id and jn.allocation_datetime is not distinct from f.allocation_datetime
 left join d on d.employee_id = f.employee_id and d.allocation_datetime is not distinct from f.allocation_datetime
