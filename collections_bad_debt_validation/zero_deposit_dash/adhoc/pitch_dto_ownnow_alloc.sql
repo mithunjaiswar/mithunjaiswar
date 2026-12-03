@@ -24,6 +24,18 @@ u as (
    and s.allocation_date::date >= coalesce(m.date, m.week)
    and s.product_type in ('DTO', 'Own Now')
   order by m.week, m.partner_et_id, m.agent, s.allocation_date
+),
+c as (
+  select m.week, m.partner_et_id, m.agent,
+         coalesce(sum(cd.attempt_count), 0) as attempts,
+         coalesce(sum(cd.connect_count), 0) as connects
+  from m
+  left join u on u.week = m.week and u.partner_et_id = m.partner_et_id and u.agent is not distinct from m.agent
+  left join collections_calling_data_raw cd
+         on cd.partner_et_id = m.partner_et_id
+        and cd.date >= coalesce(m.date, m.week)
+        and cd.date <= coalesce(u.up_date, current_date)
+  group by m.week, m.partner_et_id, m.agent
 )
 select m.snapshot_date,
        m.city                                         as source_tab,
@@ -36,7 +48,12 @@ select m.snapshot_date,
        case when u.up_date is not null then 'Yes' else 'No' end as moved_to_dto_ownnow,
        u.up_date                                      as dto_ownnow_alloc_date,
        u.up_product                                   as dto_ownnow_product,
-       u.up_date - coalesce(m.date, m.week)           as days_after_pitch
+       u.up_date - coalesce(m.date, m.week)           as days_after_pitch,
+       coalesce(u.up_date, current_date)              as calls_checked_till,
+       c.attempts,
+       c.connects,
+       case when c.connects > 0 then 'Yes' else 'No' end as connected
 from m
 left join u on u.week = m.week and u.partner_et_id = m.partner_et_id and u.agent is not distinct from m.agent
+join c on c.week = m.week and c.partner_et_id = m.partner_et_id and c.agent is not distinct from m.agent
 order by m.week, m.city, m.agent, m.partner_et_id
