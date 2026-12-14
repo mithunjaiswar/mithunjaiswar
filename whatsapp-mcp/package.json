@@ -1,0 +1,25 @@
+{
+  "name": "whatsapp-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MCP server that lets Claude send and read WhatsApp messages via Baileys",
+  "type": "module",
+  "main": "index.js",
+  "bin": {
+    "whatsapp-mcp": "index.js"
+  },
+  "scripts": {
+    "login": "node login.js",
+    "start": "node index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@whiskeysockets/baileys": "^7.2.1",
+    "pino": "^10.4.0",
+    "qrcode-terminal": "^0.12.0",
+    "zod": "^4.6.7"
+  }
+}
