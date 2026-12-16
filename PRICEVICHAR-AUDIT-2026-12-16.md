@@ -113,7 +113,7 @@ The site looks good and is well built in many places: clean design, safe affilia
 | UX-05 | 19 tap targets under 32 px on mobile (WCAG recommends 44 px) | Increase padding on quick-search chips and footer links | Low |
 | UX-06 | Product names have duplicated words (20 items, for example "Mivi Mivi Duopods", "Smartwatch Smartwatch") | Add a dedupe step in the exporter and a validator rule | Low |
 | UX-07 | `<html lang="en">` while some copy is Hinglish; locale is `en_IN` | Set `lang="en-IN"` | Low |
-| UX-08 | Empty "Limited-time offers" category tile and offers rail when there are 0 live offers | Hide the tile when there are no live offers (already done for the rail) | Medium |
+| UX-08 | ~~Empty "Limited-time offers" tile~~ **Correction:** the tile links to `/deals#limited-time-offers`, which shows 24 live Cuelinks offers, so the tile is valid. Only the EarnKaro rail is empty, and it already hides itself | No change needed | — |
 
 ---
 
