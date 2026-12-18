@@ -21,7 +21,10 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -42,6 +45,8 @@ public class MainActivity extends Activity {
 
     private static final int REQ_PERMS = 100;
     private static final int REQ_CREATE_DOC = 200;
+    private static final int REQ_CALL = 101;
+    private static final int REQ_TRACK = 102;
     private static final int PREVIEW_ROWS = 10;
     private static final String PREFS = "call_details_prefs";
 
@@ -66,6 +71,16 @@ public class MainActivity extends Activity {
     private Spinner spinnerTo;
     private Spinner spinnerSim;
     private ImageView btnProfile;
+    private Switch switchTrack;
+    private TextView txtTrack;
+    private EditText editDial;
+    private Spinner spinnerCallSim;
+    private TextView lblCallFrom;
+    private Button btnCall;
+    private List<Dialer.Sim> callSims = new ArrayList<Dialer.Sim>();
+    /** A number waiting for the call permission to be granted. */
+    private String pendingDial;
+    private boolean trackSyncing;
 
     /** Everything the current date range returned. */
     private final List<CallRecord> loaded = new ArrayList<CallRecord>();
@@ -131,6 +146,13 @@ public class MainActivity extends Activity {
         spinnerTo = (Spinner) findViewById(R.id.spinnerTo);
         spinnerSim = (Spinner) findViewById(R.id.spinnerSim);
         btnProfile = (ImageView) findViewById(R.id.btnProfile);
+        switchTrack = (Switch) findViewById(R.id.switchTrack);
+        txtTrack = (TextView) findViewById(R.id.txtTrack);
+        editDial = (EditText) findViewById(R.id.editDial);
+        spinnerCallSim = (Spinner) findViewById(R.id.spinnerCallSim);
+        lblCallFrom = (TextView) findViewById(R.id.lblCallFrom);
+        btnCall = (Button) findViewById(R.id.btnCall);
+        setupDialer();
 
         buildRangeSpinner();
         spinnerRange.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
@@ -242,6 +264,165 @@ public class MainActivity extends Activity {
         if (hasCallLogPermission() && !busy) {
             reload();
         }
+        loadCallSims();
+        refreshTrackUi(null);
+        if (Tracking.isOn(this)) {
+            AutoUploadService.scheduleTracking(this);
+        }
+        syncTracked();
+    }
+
+    // ------------------------------------------------------- call & track
+
+    private void setupDialer() {
+        switchTrack.setChecked(Tracking.isOn(this));
+        switchTrack.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                if (on == Tracking.isOn(MainActivity.this)) {
+                    return;
+                }
+                Tracking.setOn(MainActivity.this, on);
+                if (on) {
+                    AutoUploadService.scheduleTracking(MainActivity.this);
+                    askTrackingPermissions();
+                    Toast.makeText(MainActivity.this, "Tracking ON", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Tracking OFF", Toast.LENGTH_SHORT).show();
+                }
+                refreshTrackUi(null);
+                // One last round for calls made before it was switched off.
+                syncTracked();
+            }
+        });
+        btnCall.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                placeCall();
+            }
+        });
+    }
+
+    private void askTrackingPermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        List<String> need = new ArrayList<String>();
+        String[] wanted = {android.Manifest.permission.READ_CALL_LOG,
+                android.Manifest.permission.READ_PHONE_STATE, RecordingFinder.permission()};
+        for (int i = 0; i < wanted.length; i++) {
+            if (checkSelfPermission(wanted[i]) != PackageManager.PERMISSION_GRANTED) {
+                need.add(wanted[i]);
+            }
+        }
+        if (!need.isEmpty()) {
+            requestPermissions(need.toArray(new String[need.size()]), REQ_TRACK);
+        }
+    }
+
+    private void loadCallSims() {
+        callSims = Dialer.sims(this);
+        List<String> labels = new ArrayList<String>();
+        for (int i = 0; i < callSims.size(); i++) {
+            labels.add(callSims.get(i).label);
+        }
+        int keep = spinnerCallSim.getSelectedItemPosition();
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerCallSim.setAdapter(a);
+        if (keep < 0) {
+            keep = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("call_sim", 0);
+        }
+        if (keep >= 0 && keep < labels.size()) {
+            spinnerCallSim.setSelection(keep);
+        }
+        boolean show = callSims.size() > 1;
+        spinnerCallSim.setVisibility(show ? View.VISIBLE : View.GONE);
+        lblCallFrom.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void placeCall() {
+        String number = Dialer.clean(editDial.getText().toString());
+        if (number.replace("+", "").length() < 3) {
+            Toast.makeText(this, "Enter a number to call.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingDial = number;
+            requestPermissions(new String[]{android.Manifest.permission.CALL_PHONE,
+                    android.Manifest.permission.READ_PHONE_STATE}, REQ_CALL);
+            return;
+        }
+        Dialer.Sim sim = null;
+        if (!callSims.isEmpty()) {
+            int pos = spinnerCallSim.getSelectedItemPosition();
+            sim = callSims.get(pos >= 0 && pos < callSims.size() ? pos : 0);
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt("call_sim", Math.max(pos, 0)).apply();
+        }
+        try {
+            Dialer.call(this, number, sim);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Could not place the call: " + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Syncs tracked calls and recordings in the background, then shows the counts. */
+    private void syncTracked() {
+        if (trackSyncing || Tracking.windows(this).isEmpty()) {
+            return;
+        }
+        trackSyncing = true;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                TrackSync.Stats st;
+                try {
+                    st = TrackSync.run(app);
+                } catch (Throwable t) {
+                    st = new TrackSync.Stats();
+                    st.problem = t.getMessage();
+                }
+                final TrackSync.Stats fst = st;
+                main.post(new Runnable() {
+                    public void run() {
+                        trackSyncing = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (fst.unauthorised) {
+                            backToLogin("Your sign-in expired. Please sign in again.");
+                            return;
+                        }
+                        refreshTrackUi(fst);
+                    }
+                });
+            }
+        }, "track-sync-ui").start();
+    }
+
+    private void refreshTrackUi(TrackSync.Stats st) {
+        boolean on = Tracking.isOn(this);
+        if (switchTrack.isChecked() != on) {
+            switchTrack.setChecked(on);
+        }
+        StringBuilder sb = new StringBuilder(getString(on ? R.string.track_on_note
+                : R.string.track_off_note));
+        if (st != null && (on || st.attempts > 0)) {
+            sb.append("\nToday (tracked): ").append(st.attempts).append(" attempts · ")
+                    .append(st.connected).append(" connected · ")
+                    .append(st.recordingsDone).append(" recordings");
+        }
+        String status = Tracking.status(this);
+        if (!status.isEmpty() && !Tracking.windows(this).isEmpty()) {
+            sb.append("\n").append(status);
+        }
+        if (on && !RecordingFinder.allowed(this)) {
+            sb.append("\nAllow audio access so recordings can be uploaded.");
+        }
+        txtTrack.setText(sb.toString());
     }
 
     @Override
@@ -345,6 +526,28 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int requestCode, String[] permissions,
                                            int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CALL) {
+            loadCallSims();
+            boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                    || checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                    == PackageManager.PERMISSION_GRANTED;
+            if (granted && pendingDial != null) {
+                editDial.setText(pendingDial);
+                placeCall();
+            } else if (!granted) {
+                Toast.makeText(this, "Allow Phone calls permission to call from the app.",
+                        Toast.LENGTH_LONG).show();
+            }
+            pendingDial = null;
+            return;
+        }
+        if (requestCode == REQ_TRACK) {
+            loadCallSims();
+            refreshPermissionUi();
+            refreshTrackUi(null);
+            syncTracked();
+            return;
+        }
         if (requestCode == REQ_PERMS) {
             refreshPermissionUi();
             if (hasCallLogPermission()) {
@@ -881,6 +1084,9 @@ public class MainActivity extends Activity {
      * back into data the revoked session should no longer reach.
      */
     private void goToLogin() {
+        // Tracking belongs to the person signed in; it stops with them.
+        Tracking.setOn(this, false);
+        AutoUploadService.cancelTracking(this);
         Intent i = new Intent(this, LoginActivity.class);
         i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_CLEAR_TASK);

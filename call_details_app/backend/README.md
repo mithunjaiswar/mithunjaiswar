@@ -5,9 +5,11 @@ and admin user management. No framework, one dependency.
 
 | endpoint | who can call it | what it does |
 | --- | --- | --- |
-| `POST /api/auth/login` | anyone | `{email, password, device}` → a device token |
+| `POST /api/auth/login` | anyone | `{phone, pin, device}` (app v4) or `{email, password, device}` (v3) → a device token. 5 wrong tries lock for 15 min |
 | `POST /api/calls` | a device token | `{device, rows[]}` → upserts calls, ignoring repeats |
 | `GET /api/calls` | a device token | query by `from`, `to`, `agent`; `format=csv` for a file |
+| `POST /api/recordings` | a device token | `start` → a Google Drive upload URL for a call's recording; `done` → links the Drive file to the call |
+| `GET /api/recordings` | a device token | recordings with Drive links, by `from` / `to` |
 | `GET /api/health` | anyone | is the function up and can it see the database |
 | `GET/POST/DELETE /api/users` | an **admin** token | list, add, update and remove people |
 
@@ -111,3 +113,34 @@ can appear later once a number is saved.
   and cascades to every call they uploaded. Without `purge` it only deactivates.
 - The CLI needs `--scope dexter17` to deploy, since the project lives under that
   team rather than the personal account.
+
+## v4: mobile + PIN sign-in, tracking, recordings
+
+New columns and the `recordings` table are added automatically on the first
+request after deploying (see `ensureSchema` in `api/_lib.js`).
+
+**PINs.** App v4 signs in with the mobile number in `users.phone_number` and a 4
+digit PIN the admin sets. Without a PIN that person cannot sign in to v4 (v3 email
+sign-in keeps working).
+
+```bash
+node setup.mjs --user a@b.com --phone 9876543210 --pin 1234
+node setup.mjs --pins pins.csv        # "mobile,pin" per line
+```
+
+Or with an admin token: `POST /api/users {"email": "...", "pin": "1234"}`.
+
+**Recordings on Google Drive.** Android does not let apps record calls, so the
+phone's own auto call recording must be on; the app finds that file after each
+tracked call and uploads it straight to Drive.
+
+1. Google Cloud console → create a service account, make a JSON key.
+2. Google Drive → create a **Shared Drive** (service accounts have no storage of
+   their own), add the service account's email as *Content manager*, make a
+   folder inside it and copy the folder id from its URL.
+3. Vercel → project settings → Environment variables:
+   `GDRIVE_SA_JSON` = the whole JSON key file, `GDRIVE_FOLDER_ID` = the folder id.
+   Redeploy. `/api/health` then shows `"recordings_storage": true`.
+
+Until this is set, calls still sync and the app shows "Recording storage is not
+set up yet".

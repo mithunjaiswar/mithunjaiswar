@@ -1,5 +1,5 @@
 import {
-  sql, json, readJson, authenticate, methodNotAllowed, hashPassword,
+  sql, json, readJson, authenticate, methodNotAllowed, hashPassword, ensureSchema,
 } from './_lib.js';
 
 /**
@@ -7,8 +7,9 @@ import {
  * API token - no database connection string on the laptop.
  *
  *   GET    /api/users                       list everyone
- *   POST   /api/users  {email, name, agent_id, password, is_admin}
- *                                           add, update, or reset a password
+ *   POST   /api/users  {email, name, agent_id, phone_number, password, pin, is_admin}
+ *                                           add, update, reset a password, or set
+ *                                           the 4 digit PIN used to sign in by mobile
  *   DELETE /api/users?email=...             deactivate (keeps their call data)
  *   DELETE /api/users?email=...&purge=true  delete the user AND all their calls
  */
@@ -17,6 +18,7 @@ async function list(res) {
   const rows = await sql`
     select email, name, agent_id, phone_number, is_admin, is_active,
            password_hash is not null as has_password,
+           pin_hash is not null as has_pin,
            created_at,
            (select count(*)::int from calls c where c.user_id = users.id) as calls,
            (select count(*)::int from device_tokens t
@@ -42,7 +44,14 @@ async function upsert(req, res) {
     });
   }
 
+  const pin = body.pin !== undefined && body.pin !== null && body.pin !== ''
+    ? String(body.pin) : null;
+  if (pin !== null && !/^\d{4}$/.test(pin)) {
+    return json(res, 400, { error: 'bad_pin', message: 'The PIN must be exactly 4 digits.' });
+  }
+
   const hash = password ? hashPassword(password) : null;
+  const pinHash = pin ? hashPassword(pin) : null;
   const name = String(body.name || '').trim();
   const agentId = String(body.agent_id || '').trim();
   const phone = String(body.phone_number || '').trim();
@@ -51,24 +60,28 @@ async function upsert(req, res) {
   // Fields left out keep whatever the row already had, so posting just an email
   // and a password is a password reset and nothing else.
   await sql`
-    insert into users (email, name, agent_id, phone_number, is_admin, password_hash)
-    values (${email}, ${name}, ${agentId}, ${phone}, ${isAdmin}, ${hash})
+    insert into users (email, name, agent_id, phone_number, is_admin, password_hash, pin_hash)
+    values (${email}, ${name}, ${agentId}, ${phone}, ${isAdmin}, ${hash}, ${pinHash})
     on conflict (email) do update
       set name          = coalesce(nullif(excluded.name, ''), users.name),
           agent_id      = coalesce(nullif(excluded.agent_id, ''), users.agent_id),
           phone_number  = coalesce(nullif(excluded.phone_number, ''), users.phone_number),
           is_admin      = excluded.is_admin or users.is_admin,
           password_hash = coalesce(excluded.password_hash, users.password_hash),
+          pin_hash      = coalesce(excluded.pin_hash, users.pin_hash),
+          failed_logins = case when excluded.pin_hash is null then users.failed_logins else 0 end,
+          locked_until  = case when excluded.pin_hash is null then users.locked_until else null end,
           is_active     = true`;
 
   const rows = await sql`
     select email, name, agent_id, phone_number, is_admin, is_active,
-           password_hash is not null as has_password
+           password_hash is not null as has_password,
+           pin_hash is not null as has_pin
       from users where lower(email) = ${email}`;
   return json(res, 200, {
     user: rows[0],
-    warning: rows[0] && rows[0].has_password ? undefined
-      : 'No password set yet, so this person cannot sign in.',
+    warning: rows[0] && rows[0].has_pin ? undefined
+      : 'No PIN set yet, so this person cannot sign in to app v4 by mobile number.',
   });
 }
 
@@ -117,6 +130,7 @@ export default async function handler(req, res) {
     return json(res, 403, { error: 'admin_only', message: 'Admin access required.' });
   }
   try {
+    await ensureSchema();
     if (req.method === 'GET') return await list(res);
     if (req.method === 'POST') return await upsert(req, res);
     if (req.method === 'DELETE') return await remove(req, res, me);

@@ -47,13 +47,23 @@ public final class ApiClient {
 
     public static LoginResult login(String serverUrl, String email, String password,
                                     String device) {
+        return login(serverUrl, CallJson.loginBody(email, password, device), email);
+    }
+
+    /** v4 sign-in: mobile number and the 4 digit PIN the admin set. */
+    public static LoginResult loginPhone(String serverUrl, String phone, String pin,
+                                         String device) {
+        return login(serverUrl, CallJson.loginPhoneBody(phone, pin, device), "");
+    }
+
+    private static LoginResult login(String serverUrl, String requestBody, String email) {
         LoginResult out = new LoginResult();
         HttpURLConnection c = null;
         try {
             URL url = new URL(serverUrl + "/api/auth/login");
             c = open(url, "POST");
             c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            writeBody(c, CallJson.loginBody(email, password, device));
+            writeBody(c, requestBody);
 
             int status = c.getResponseCode();
             String body = readAll(status >= 400 ? c.getErrorStream() : c.getInputStream());
@@ -74,7 +84,7 @@ public final class ApiClient {
                 }
                 return out;
             }
-            out.notAllowed = status == 403;
+            out.notAllowed = status == 403 || status == 429;
             out.message = messageFrom(status, body);
             return out;
         } catch (java.net.UnknownHostException e) {
@@ -134,6 +144,83 @@ public final class ApiClient {
         }
     }
 
+    // ------------------------------------------------------------- recordings
+
+    /** A JSON reply plus its HTTP status; status 0 means it never got there. */
+    public static class JsonReply {
+        public int status;
+        public JSONObject body = new JSONObject();
+        public String message = "";
+
+        public boolean ok() {
+            return status >= 200 && status < 300;
+        }
+    }
+
+    public static JsonReply postJson(String serverUrl, String token, String path, String jsonBody) {
+        JsonReply out = new JsonReply();
+        HttpURLConnection c = null;
+        try {
+            c = open(new URL(serverUrl + path), "POST");
+            c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            c.setRequestProperty("Authorization", "Bearer " + token);
+            writeBody(c, jsonBody);
+            out.status = c.getResponseCode();
+            String body = readAll(out.status >= 400 ? c.getErrorStream() : c.getInputStream());
+            try {
+                out.body = new JSONObject(body);
+            } catch (Throwable ignored) {
+                // keep the empty object
+            }
+            if (!out.ok()) {
+                out.message = messageFrom(out.status, body);
+            }
+        } catch (Throwable t) {
+            out.status = 0;
+            out.message = t.getMessage() == null ? t.toString() : t.getMessage();
+        } finally {
+            disconnect(c);
+        }
+        return out;
+    }
+
+    /**
+     * Sends a file to a Google Drive resumable upload session in one request and
+     * returns the new file's id, or null when it did not go through.
+     */
+    public static String putFile(String uploadUrl, InputStream in, long size, String mime) {
+        HttpURLConnection c = null;
+        try {
+            c = open(new URL(uploadUrl), "PUT");
+            c.setReadTimeout(180000);
+            c.setRequestProperty("Content-Type", mime);
+            c.setFixedLengthStreamingMode(size);
+            OutputStream os = c.getOutputStream();
+            byte[] buf = new byte[64 * 1024];
+            long sent = 0;
+            int n;
+            while (sent < size && (n = in.read(buf, 0, (int) Math.min(buf.length, size - sent))) > 0) {
+                os.write(buf, 0, n);
+                sent += n;
+            }
+            os.flush();
+            os.close();
+            int status = c.getResponseCode();
+            String body = readAll(status >= 400 ? c.getErrorStream() : c.getInputStream());
+            if (status >= 200 && status < 300) {
+                String id = new JSONObject(body).optString("id", "");
+                return id.isEmpty() ? null : id;
+            }
+            Log.w(TAG, "recording upload failed: " + status);
+            return null;
+        } catch (Throwable t) {
+            Log.w(TAG, "recording upload failed", t);
+            return null;
+        } finally {
+            disconnect(c);
+        }
+    }
+
     // ----------------------------------------------------------------- shared
 
     private static HttpURLConnection open(URL url, String method) throws Exception {
@@ -171,7 +258,7 @@ public final class ApiClient {
             case 401:
                 return "Your sign-in has expired. Sign in again.";
             case 403:
-                return "That email is not on the access list.";
+                return "Mobile number or PIN is not right, or access was removed.";
             case 404:
                 return "Server address not found (404). Check the URL.";
             case 413:

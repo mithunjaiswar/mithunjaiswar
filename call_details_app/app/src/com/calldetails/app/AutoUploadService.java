@@ -32,6 +32,7 @@ public class AutoUploadService extends JobService {
     private static final String TAG = "AutoUpload";
     private static final int JOB_TICK = 1;
     private static final int JOB_UPLOAD = 2;
+    private static final int JOB_TRACK = 3;
     /** 24 hour clock, the phone's own timezone. */
     static final int HOUR = 20;
     private static final long TICK_SLACK_MS = 15L * 60L * 1000L;
@@ -68,6 +69,43 @@ public class AutoUploadService extends JobService {
             }
         } catch (Throwable ignored) {
             // nothing useful to do
+        }
+    }
+
+    /** Syncs tracked calls and recordings about every 15 minutes while tracking is on. */
+    public static void scheduleTracking(Context ctx) {
+        try {
+            JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) {
+                return;
+            }
+            List<JobInfo> pending = js.getAllPendingJobs();
+            if (pending != null) {
+                for (int i = 0; i < pending.size(); i++) {
+                    if (pending.get(i).getId() == JOB_TRACK) {
+                        return;
+                    }
+                }
+            }
+            js.schedule(new JobInfo.Builder(JOB_TRACK,
+                    new ComponentName(ctx, AutoUploadService.class))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setPeriodic(15L * 60L * 1000L)
+                    .setPersisted(true)
+                    .build());
+        } catch (Throwable t) {
+            Log.w(TAG, "could not schedule tracking sync: " + t);
+        }
+    }
+
+    public static void cancelTracking(Context ctx) {
+        try {
+            JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js != null) {
+                js.cancel(JOB_TRACK);
+            }
+        } catch (Throwable ignored) {
+            // nothing scheduled
         }
     }
 
@@ -109,6 +147,27 @@ public class AutoUploadService extends JobService {
         if (params.getJobId() == JOB_TICK) {
             tick();
             return false;
+        }
+        if (params.getJobId() == JOB_TRACK) {
+            new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        TrackSync.Stats st = TrackSync.run(AutoUploadService.this);
+                        if (st.unauthorised) {
+                            Session.signOut(AutoUploadService.this);
+                            cancelTracking(AutoUploadService.this);
+                        }
+                    } catch (Throwable t) {
+                        Log.w(TAG, "tracking sync failed", t);
+                    }
+                    if (!Tracking.isOn(AutoUploadService.this)) {
+                        // Switched off: this was the last round for the old window.
+                        cancelTracking(AutoUploadService.this);
+                    }
+                    jobFinished(params, false);
+                }
+            }, "track-sync").start();
+            return true;
         }
         new Thread(new Runnable() {
             public void run() {

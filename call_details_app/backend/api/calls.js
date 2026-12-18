@@ -1,4 +1,6 @@
-import { sql, json, readJson, authenticate, methodNotAllowed } from './_lib.js';
+import {
+  sql, json, readJson, authenticate, methodNotAllowed, ensureSchema,
+} from './_lib.js';
 
 const MAX_ROWS = 1000;
 const TYPES = new Set(['connected', 'incoming', 'outgoing', 'missed', 'rejected']);
@@ -7,7 +9,7 @@ const SLOTS = new Set(['primary', 'secondary', '']);
 
 const COLUMNS = ['date', 'datetime', 'my_name', 'my_number', 'my_id', 'sim_slot',
   'sim_name', 'contact_name', 'phone_number', 'call_type', 'call_category',
-  'call_duration', 'duration_hms'];
+  'call_duration', 'duration_hms', 'tracked', 'recording_url'];
 
 function str(v, max = 200) {
   return v === null || v === undefined ? '' : String(v).slice(0, max);
@@ -57,15 +59,16 @@ async function post(req, res, user) {
         insert into calls (user_id, call_key, call_at, call_date, call_local, my_name,
                            my_number, my_id, sim_slot, sim_name, contact_name,
                            phone_number, call_type, call_category, call_duration,
-                           duration_hms)
+                           duration_hms, tracked)
         values (${user.id}, ${str(r.call_key, 80)}, ${at.toISOString()},
                 ${str(r.date, 10)}, ${str(r.datetime, 25)},
                 ${str(r.my_name)}, ${str(r.my_number, 40)},
                 ${str(r.my_id, 80)}, ${str(r.sim_slot, 20)}, ${str(r.sim_name, 80)},
                 ${str(r.contact_name)}, ${str(r.phone_number, 40)},
                 ${str(r.call_type, 20)}, ${str(r.call_category, 20)},
-                ${Math.trunc(Number(r.call_duration))}, ${str(r.duration_hms, 20)})
+                ${Math.trunc(Number(r.call_duration))}, ${str(r.duration_hms, 20)}, ${r.tracked === true})
         on conflict (call_key) do update set
+          tracked      = calls.tracked or excluded.tracked,
           my_name      = excluded.my_name,
           my_number    = excluded.my_number,
           my_id        = excluded.my_id,
@@ -109,9 +112,14 @@ async function get(req, res, user) {
            -- any row written before call_local existed
            coalesce(call_local, to_char(call_at, 'YYYY-MM-DD HH24:MI:SS')) as datetime,
            my_name, my_number, my_id, sim_slot, sim_name, contact_name,
-           phone_number, call_type, call_category, call_duration, duration_hms
+           phone_number, call_type, call_category, call_duration, duration_hms,
+           tracked,
+           case when r.drive_file_id is not null
+                then 'https://drive.google.com/file/d/' || r.drive_file_id || '/view'
+                else '' end as recording_url
       from calls
-     where (${user.is_admin} or user_id = ${user.id})
+      left join recordings r using (call_key)
+     where (${user.is_admin} or calls.user_id = ${user.id})
        and (${from}::date is null or call_date >= ${from}::date)
        and (${to}::date   is null or call_date <= ${to}::date)
        and (${agent}::text is null or my_id ilike ${'%' + (agent || '') + '%'})
@@ -132,6 +140,7 @@ export default async function handler(req, res) {
     return json(res, 401, { error: 'unauthorised', message: 'Sign in again.' });
   }
   try {
+    await ensureSchema();
     if (req.method === 'POST') return await post(req, res, user);
     if (req.method === 'GET') return await get(req, res, user);
     return methodNotAllowed(res, ['GET', 'POST']);

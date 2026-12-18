@@ -20,8 +20,10 @@ import java.util.concurrent.Executors;
 public class LoginActivity extends Activity {
 
     private EditText editServer;
-    private EditText editEmail;
-    private EditText editPassword;
+    private static final String DEFAULT_SERVER = "https://call-details-app.vercel.app";
+
+    private EditText editPhone;
+    private EditText editPin;
     private Button btnSignIn;
     private TextView txtStatus;
 
@@ -43,13 +45,14 @@ public class LoginActivity extends Activity {
         exec = Executors.newSingleThreadExecutor();
 
         editServer = (EditText) findViewById(R.id.editServer);
-        editEmail = (EditText) findViewById(R.id.editEmail);
-        editPassword = (EditText) findViewById(R.id.editPassword);
+        editPhone = (EditText) findViewById(R.id.editPhone);
+        editPin = (EditText) findViewById(R.id.editPin);
         btnSignIn = (Button) findViewById(R.id.btnSignIn);
         txtStatus = (TextView) findViewById(R.id.txtLoginStatus);
 
-        editServer.setText(session.serverUrl);
-        editEmail.setText(session.email);
+        editServer.setText(SimInfo.notEmpty(session.serverUrl)
+                ? session.serverUrl : DEFAULT_SERVER);
+        editPhone.setText(session.phoneNumber);
 
         btnSignIn.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -76,19 +79,20 @@ public class LoginActivity extends Activity {
             return;
         }
         final String server = Session.normaliseServerUrl(editServer.getText().toString());
-        final String email = editEmail.getText().toString().trim();
-        final String password = editPassword.getText().toString();
+        String digits = Dialer.clean(editPhone.getText().toString()).replace("+", "");
+        final String phone = digits.length() > 10 ? digits.substring(digits.length() - 10) : digits;
+        final String pin = editPin.getText().toString().trim();
 
         if (!SimInfo.notEmpty(server)) {
             showError("Enter the server address.");
             return;
         }
-        if (!email.contains("@") || !email.contains(".")) {
-            showError("Enter a valid email address.");
+        if (phone.length() != 10) {
+            showError("Enter your 10 digit mobile number.");
             return;
         }
-        if (password.length() == 0) {
-            showError("Enter your password.");
+        if (!pin.matches("\\d{4}")) {
+            showError("Enter your 4 digit PIN.");
             return;
         }
 
@@ -100,7 +104,7 @@ public class LoginActivity extends Activity {
         exec.execute(new Runnable() {
             public void run() {
                 final ApiClient.LoginResult r =
-                        ApiClient.login(server, email, password, Session.deviceLabel());
+                        ApiClient.loginPhone(server, phone, pin, Session.deviceLabel());
                 main.post(new Runnable() {
                     public void run() {
                         busy = false;
@@ -116,10 +120,10 @@ public class LoginActivity extends Activity {
                         Session s = new Session();
                         s.serverUrl = server;
                         s.token = r.token;
-                        s.email = SimInfo.notEmpty(r.email) ? r.email : email;
+                        s.email = r.email;
                         s.name = r.name;
                         s.agentId = r.agentId;
-                        s.phoneNumber = r.phoneNumber;
+                        s.phoneNumber = SimInfo.notEmpty(r.phoneNumber) ? r.phoneNumber : phone;
                         s.save(LoginActivity.this);
                         goToMain();
                     }

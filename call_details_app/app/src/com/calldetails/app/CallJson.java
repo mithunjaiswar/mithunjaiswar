@@ -136,7 +136,8 @@ public final class CallJson {
         field(sb, "call_type", CsvCore.callType(r.type, r.durationSec), true);
         field(sb, "call_category", CsvCore.callCategory(r.type), true);
         number(sb, "call_duration", r.durationSec, true);
-        field(sb, "duration_hms", CsvCore.durationHms(r.durationSec), false);
+        field(sb, "duration_hms", CsvCore.durationHms(r.durationSec), true);
+        sb.append("\"tracked\":").append(r.tracked ? "true" : "false");
         sb.append('}');
         return sb.toString();
     }
@@ -166,6 +167,13 @@ public final class CallJson {
     public static String loginBody(String email, String password, String device) {
         return "{\"email\":\"" + escape(email == null ? "" : email.trim())
                 + "\",\"password\":\"" + escape(password == null ? "" : password)
+                + "\",\"device\":\"" + escape(device == null ? "" : device) + "\"}";
+    }
+
+    /** The v4 login body: mobile number and 4 digit PIN. */
+    public static String loginPhoneBody(String phone, String pin, String device) {
+        return "{\"phone\":\"" + escape(phone == null ? "" : phone.trim())
+                + "\",\"pin\":\"" + escape(pin == null ? "" : pin)
                 + "\",\"device\":\"" + escape(device == null ? "" : device) + "\"}";
     }
 }

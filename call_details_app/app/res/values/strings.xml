@@ -45,7 +45,7 @@
     <string name="sim_all">All SIMs</string>
 
     <string name="login_sub">Sign in once to upload your call log</string>
-    <string name="login_footer">Access is controlled by your admin. If your email is not recognised, ask them to add it.</string>
+    <string name="login_footer">Access is controlled by your admin. If your number is not recognised or you do not have a PIN, ask them.</string>
     <string name="label_server">Server address</string>
     <string name="label_email">Email</string>
     <string name="hint_server">https://yourproject.vercel.app</string>
@@ -55,5 +55,17 @@
     <string name="btn_sign_in">Sign in</string>
     <string name="btn_signing_in">Signing in…</string>
     <string name="btn_upload_server">Upload to server</string>
+    <string name="label_phone">Mobile number</string>
+    <string name="hint_phone">10 digit mobile number</string>
+    <string name="label_pin">PIN</string>
+    <string name="hint_pin">4 digit PIN</string>
+
+    <string name="dial_title">Call &amp; track</string>
+    <string name="track_label">Tracking</string>
+    <string name="track_off_note">Tracking is off. Calls are not tracked and recordings are not uploaded.</string>
+    <string name="track_on_note">Tracking is on. Every call is synced, with its recording.</string>
+    <string name="hint_dial">Number to call</string>
+    <string name="label_call_from">Call from</string>
+    <string name="btn_call">Call</string>
 
 </resources>

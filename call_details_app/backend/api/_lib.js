@@ -149,3 +149,47 @@ export function methodNotAllowed(res, allowed) {
   res.setHeader('Allow', allowed.join(', '));
   json(res, 405, { error: 'method_not_allowed', allowed });
 }
+
+/**
+ * Columns and tables added after the first release. Run once per cold start, so
+ * the live database picks them up on the first request after a deploy without
+ * anyone running a migration by hand. Every statement is idempotent.
+ */
+let schemaReady = null;
+export function ensureSchema() {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      // Cheap check first: the alters below take a lock even when they do nothing.
+      const have = await sql`
+        select (select count(*)::int from information_schema.columns
+                 where table_name = 'users' and column_name in ('pin_hash', 'failed_logins', 'locked_until'))
+             + (select count(*)::int from information_schema.columns
+                 where table_name = 'calls' and column_name = 'tracked')
+             + (select count(*)::int from information_schema.tables
+                 where table_name = 'recordings') as n`;
+      if (have[0] && have[0].n === 5) return;
+      await sql.raw('alter table users add column if not exists pin_hash text');
+      await sql.raw('alter table users add column if not exists failed_logins integer not null default 0');
+      await sql.raw('alter table users add column if not exists locked_until timestamptz');
+      await sql.raw('alter table calls add column if not exists tracked boolean not null default false');
+      await sql.raw(`create table if not exists recordings (
+          id            bigserial primary key,
+          user_id       integer     not null references users (id) on delete cascade,
+          call_key      text        not null unique,
+          file_name     text,
+          size_bytes    bigint,
+          drive_file_id text,
+          status        text        not null default 'started',
+          created_at    timestamptz not null default now(),
+          uploaded_at   timestamptz)`);
+      await sql.raw('create index if not exists recordings_user_idx on recordings (user_id)');
+    })().catch((e) => { schemaReady = null; throw e; });
+  }
+  return schemaReady;
+}
+
+/** The last ten digits, so +91 98xxx, 098xxx and 98xxx all compare equal. */
+export function phoneDigits(value) {
+  const d = String(value || '').replace(/\D/g, '');
+  return d.length >= 10 ? d.slice(-10) : '';
+}

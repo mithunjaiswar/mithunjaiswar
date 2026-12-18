@@ -29,6 +29,8 @@ public class CallRecord {
     public int simSlot = -1;
     /** Carrier / display name of the SIM, or "" when unknown. */
     public String simName = "";
+    /** Made while tracking was switched on. */
+    public boolean tracked;
 
     public CallRecord() {
     }
