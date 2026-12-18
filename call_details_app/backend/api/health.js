@@ -5,7 +5,7 @@ import { driveConfigured } from './_drive.js';
 export default async function handler(req, res) {
   try {
     const rows = await sql`select count(*)::int as users from users`;
-    return json(res, 200, { ok: true, users: rows[0].users, recordings_storage: driveConfigured() });
+    return json(res, 200, { ok: true, users: rows[0].users, recordings_storage: await driveConfigured().catch(() => false) });
   } catch (e) {
     console.error('health failed', e);
     return json(res, 500, { ok: false, error: 'database_unreachable' });

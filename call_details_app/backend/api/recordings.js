@@ -26,7 +26,7 @@ function safe(v, max) {
 }
 
 async function start(res, user, body) {
-  if (!driveConfigured()) {
+  if (!(await driveConfigured())) {
     return json(res, 503, { error: 'drive_not_setup', message: 'Recording storage is not set up yet.' });
   }
   const callKey = String(body.call_key || '').slice(0, 80);

@@ -65,6 +65,12 @@
 
   <div id="app" class="hidden">
     <section class="card">
+      <h2>Recording storage</h2>
+      <div id="driveText" class="stats">Checking…</div>
+      <div class="row"><button class="primary hidden" type="button" id="btnDrive">Connect Google Drive</button></div>
+    </section>
+
+    <section class="card">
       <h2 id="formTitle">Add a person</h2>
       <form id="fUser">
         <div class="grid">
@@ -161,7 +167,31 @@
   function show() {
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('btnOut').classList.remove('hidden');
     load();
+    loadDrive();
   }
+
+  function loadDrive() {
+    api('POST', '/api/drive-auth', { action: 'status' }).then(function (d) {
+      var t = $('driveText'), b = $('btnDrive');
+      if (d.connected) {
+        var link = 'https://drive.google.com/drive/folders/' + encodeURIComponent(d.folder);
+        t.innerHTML = 'Recordings are saved in <a target="_blank" rel="noopener" href="' + esc(link) + '">this Drive folder</a>'
+          + (d.account ? ' (' + esc(d.account) + ')' : '') + '.';
+        b.textContent = 'Connect a different account';
+      } else if (d.can_connect) {
+        t.textContent = 'Not connected yet. Recordings are not being saved.';
+        b.textContent = 'Connect Google Drive';
+      } else {
+        t.textContent = 'Not set up on the server yet (Google sign-in keys missing).';
+      }
+      b.classList.toggle('hidden', !d.can_connect);
+    }).catch(function (err) { $('driveText').textContent = err.message; });
+  }
+  $('btnDrive').onclick = function () {
+    $('btnDrive').disabled = true;
+    api('POST', '/api/drive-auth', { action: 'start' }).then(function (j) { location.href = j.url; })
+      .catch(function (err) { alert(err.message); $('btnDrive').disabled = false; });
+  };
 
   function load() {
     $('stats').textContent = 'Loading…';

@@ -166,8 +166,8 @@ export function ensureSchema() {
              + (select count(*)::int from information_schema.columns
                  where table_name = 'calls' and column_name = 'tracked')
              + (select count(*)::int from information_schema.tables
-                 where table_name = 'recordings') as n`;
-      if (have[0] && have[0].n === 5) return;
+                 where table_name in ('recordings', 'app_settings')) as n`;
+      if (have[0] && have[0].n === 6) return;
       await sql.raw('alter table users add column if not exists pin_hash text');
       await sql.raw('alter table users add column if not exists failed_logins integer not null default 0');
       await sql.raw('alter table users add column if not exists locked_until timestamptz');
@@ -183,6 +183,10 @@ export function ensureSchema() {
           created_at    timestamptz not null default now(),
           uploaded_at   timestamptz)`);
       await sql.raw('create index if not exists recordings_user_idx on recordings (user_id)');
+      await sql.raw(`create table if not exists app_settings (
+          key        text primary key,
+          value      text not null,
+          updated_at timestamptz not null default now())`);
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;
