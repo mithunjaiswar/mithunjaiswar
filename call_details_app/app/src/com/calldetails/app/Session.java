@@ -49,6 +49,7 @@ public class Session {
                 .remove("auth_phone")
                 .apply();
         UploadState.clear(ctx);
+        MeCache.clear(ctx);
         Notifier.cancel(ctx);
     }
 

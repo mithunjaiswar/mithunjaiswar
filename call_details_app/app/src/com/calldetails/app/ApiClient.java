@@ -188,6 +188,42 @@ public final class ApiClient {
      * Sends a file to a Google Drive resumable upload session in one request and
      * returns the new file's id, or null when it did not go through.
      */
+    /**
+     * GET returning JSON. Token optional (the version file needs none). Kept apart
+     * from open(), which sets doOutput and would quietly turn the GET into a POST.
+     */
+    public static JsonReply getJson(String fullUrl, String token) {
+        JsonReply out = new JsonReply();
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(fullUrl).openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            c.setReadTimeout(30000);
+            c.setUseCaches(false);
+            c.setRequestProperty("Cache-Control", "no-cache");
+            if (SimInfo.notEmpty(token)) {
+                c.setRequestProperty("Authorization", "Bearer " + token);
+            }
+            out.status = c.getResponseCode();
+            String body = readAll(out.status >= 400 ? c.getErrorStream() : c.getInputStream());
+            try {
+                out.body = new JSONObject(body);
+            } catch (Throwable ignored) {
+                // keep the empty object
+            }
+            if (!out.ok()) {
+                out.message = messageFrom(out.status, body);
+            }
+        } catch (Throwable t) {
+            out.status = 0;
+            out.message = t.getMessage() == null ? t.toString() : t.getMessage();
+        } finally {
+            disconnect(c);
+        }
+        return out;
+    }
+
     public static String putFile(String uploadUrl, InputStream in, long size, String mime) {
         HttpURLConnection c = null;
         try {

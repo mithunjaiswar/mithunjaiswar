@@ -68,4 +68,16 @@
     <string name="label_call_from">Call from</string>
     <string name="btn_call">Call</string>
 
+
+    <!-- v5 -->
+    <string name="btn_week">View last 7 days</string>
+    <string name="week_title">Last 7 days</string>
+    <string name="week_note">From this phone\'s call log, all SIMs. Hang-up = calls with no talk time (not answered, missed, rejected).</string>
+    <string name="back">Back</string>
+    <string name="profile_latest">Latest upload</string>
+    <string name="btn_update">Update</string>
+    <string name="btn_check_update">Check for update</string>
+    <string name="update_title">Update the app</string>
+    <string name="update_allow">To install updates, allow this app to install apps. Turn on \"Allow from this source\", then come back and tap Update again.</string>
+
 </resources>

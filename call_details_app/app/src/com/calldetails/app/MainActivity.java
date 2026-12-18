@@ -19,7 +19,6 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.CompoundButton;
 import android.widget.EditText;
@@ -70,7 +69,16 @@ public class MainActivity extends Activity {
     private Spinner spinnerFrom;
     private Spinner spinnerTo;
     private Spinner spinnerSim;
-    private ImageView btnProfile;
+    private TextView btnProfile;
+    private TextView txtHeaderSub;
+    private LinearLayout cardUpdate;
+    private TextView txtUpdate;
+    private Button btnUpdate;
+    /** The newer version on the server, while there is one. */
+    private UpdateInfo update;
+    private boolean updating;
+    private boolean meRefreshing;
+    private AlertDialog profileDialog;
     private Switch switchTrack;
     private TextView txtTrack;
     private EditText editDial;
@@ -145,7 +153,11 @@ public class MainActivity extends Activity {
         spinnerFrom = (Spinner) findViewById(R.id.spinnerFrom);
         spinnerTo = (Spinner) findViewById(R.id.spinnerTo);
         spinnerSim = (Spinner) findViewById(R.id.spinnerSim);
-        btnProfile = (ImageView) findViewById(R.id.btnProfile);
+        btnProfile = (TextView) findViewById(R.id.btnProfile);
+        txtHeaderSub = (TextView) findViewById(R.id.txtHeaderSub);
+        cardUpdate = (LinearLayout) findViewById(R.id.cardUpdate);
+        txtUpdate = (TextView) findViewById(R.id.txtUpdate);
+        btnUpdate = (Button) findViewById(R.id.btnUpdate);
         switchTrack = (Switch) findViewById(R.id.switchTrack);
         txtTrack = (TextView) findViewById(R.id.txtTrack);
         editDial = (EditText) findViewById(R.id.editDial);
@@ -220,7 +232,17 @@ public class MainActivity extends Activity {
 
         btnProfile.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                showAccountMenu();
+                showProfileDialog();
+            }
+        });
+        findViewById(R.id.btnWeek).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startActivity(new Intent(MainActivity.this, PerformanceActivity.class));
+            }
+        });
+        btnUpdate.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startUpdate();
             }
         });
         btnPermission.setOnClickListener(new View.OnClickListener() {
@@ -270,6 +292,175 @@ public class MainActivity extends Activity {
             AutoUploadService.scheduleTracking(this);
         }
         syncTracked();
+        refreshHeader();
+        refreshMe();
+        showUpdate(UpdateChecker.cached(this));
+        if (UpdateChecker.due(this)) {
+            checkForUpdate(false);
+        }
+    }
+
+    // --------------------------------------------------- profile + updates
+
+    /** Initials in the header chip, and the latest upload under the title. */
+    private void refreshHeader() {
+        btnProfile.setText(initials(session.name, session.agentId));
+        MeCache me = MeCache.load(this);
+        String last = me.lastUploadText();
+        txtHeaderSub.setText(last.isEmpty() ? getString(R.string.header_sub)
+                : "Last upload " + last);
+    }
+
+    static String initials(String name, String fallback) {
+        String n = SimInfo.notEmpty(name) ? name.trim() : (fallback == null ? "" : fallback.trim());
+        if (n.isEmpty()) {
+            return "?";
+        }
+        String[] parts = n.split("[\\s._-]+");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < parts.length && sb.length() < 2; i++) {
+            if (!parts[i].isEmpty() && Character.isLetterOrDigit(parts[i].charAt(0))) {
+                sb.append(Character.toUpperCase(parts[i].charAt(0)));
+            }
+        }
+        return sb.length() == 0 ? "?" : sb.toString();
+    }
+
+    /** Pulls the agent's latest upload numbers from the server, then repaints. */
+    private void refreshMe() {
+        if (meRefreshing || session == null || !session.isSignedIn()) {
+            return;
+        }
+        meRefreshing = true;
+        final Context app = getApplicationContext();
+        final Session s = session;
+        new Thread(new Runnable() {
+            public void run() {
+                final boolean[] unauthorised = {false};
+                MeCache.refresh(app, s, unauthorised);
+                main.post(new Runnable() {
+                    public void run() {
+                        meRefreshing = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (unauthorised[0]) {
+                            backToLogin("Your sign-in expired. Please sign in again.");
+                            return;
+                        }
+                        loadProfile();
+                        refreshHeader();
+                        if (profileDialog != null && profileDialog.isShowing()) {
+                            fillProfile(profileDialog.findViewById(R.id.txtAvatar).getRootView());
+                        }
+                    }
+                });
+            }
+        }, "me-refresh").start();
+    }
+
+    private void showUpdate(UpdateInfo u) {
+        update = u;
+        if (u == null) {
+            cardUpdate.setVisibility(View.GONE);
+            return;
+        }
+        String text = "Update available: v" + u.versionName;
+        if (SimInfo.notEmpty(u.notes)) {
+            text += "\n" + u.notes;
+        }
+        txtUpdate.setText(text);
+        cardUpdate.setVisibility(View.VISIBLE);
+    }
+
+    private void checkForUpdate(final boolean userAsked) {
+        final Context app = getApplicationContext();
+        final String server = session.serverUrl;
+        new Thread(new Runnable() {
+            public void run() {
+                final UpdateInfo u = UpdateChecker.check(app, server);
+                main.post(new Runnable() {
+                    public void run() {
+                        if (isFinishing()) {
+                            return;
+                        }
+                        showUpdate(u);
+                        if (userAsked) {
+                            Toast.makeText(MainActivity.this, u == null
+                                    ? "You have the latest version."
+                                    : "Version " + u.versionName + " is available.",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+            }
+        }, "update-check").start();
+    }
+
+    private void startUpdate() {
+        if (updating || update == null) {
+            return;
+        }
+        if (!UpdateChecker.canInstall(this)) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.update_title)
+                    .setMessage(R.string.update_allow)
+                    .setPositiveButton("Open settings", new DialogInterface.OnClickListener() {
+                        public void onClick(DialogInterface d, int which) {
+                            UpdateChecker.openInstallPermission(MainActivity.this);
+                        }
+                    })
+                    .setNegativeButton(R.string.btn_cancel, null)
+                    .show();
+            return;
+        }
+        updating = true;
+        btnUpdate.setEnabled(false);
+        btnUpdate.setText("0%");
+        final UpdateInfo u = update;
+        final Context app = getApplicationContext();
+        final String server = session.serverUrl;
+        new Thread(new Runnable() {
+            public void run() {
+                java.io.File file = null;
+                String error = null;
+                try {
+                    file = UpdateChecker.download(app, server, u, new UpdateChecker.Progress() {
+                        public void at(final int pct) {
+                            main.post(new Runnable() {
+                                public void run() {
+                                    btnUpdate.setText(pct + "%");
+                                }
+                            });
+                        }
+                    });
+                } catch (Throwable t) {
+                    error = t.getMessage() == null ? t.toString() : t.getMessage();
+                }
+                final java.io.File f = file;
+                final String e = error;
+                main.post(new Runnable() {
+                    public void run() {
+                        updating = false;
+                        btnUpdate.setEnabled(true);
+                        btnUpdate.setText(R.string.btn_update);
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (e != null) {
+                            Toast.makeText(MainActivity.this, e, Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        try {
+                            UpdateChecker.install(MainActivity.this, f);
+                        } catch (Throwable t) {
+                            Toast.makeText(MainActivity.this, "Could not open the installer: "
+                                    + t.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        }, "update-download").start();
     }
 
     // ------------------------------------------------------- call & track
@@ -397,6 +588,9 @@ public class MainActivity extends Activity {
                             return;
                         }
                         refreshTrackUi(fst);
+                        if (fst.attempts > 0) {
+                            refreshMe();
+                        }
                     }
                 });
             }
@@ -795,41 +989,51 @@ public class MainActivity extends Activity {
         btnUpload.setEnabled(enabled);
     }
 
-    /** The header chip: who is signed in, and the way out. */
-    private void showAccountMenu() {
-        final String[] items = {
-                getString(R.string.menu_profile),
-                getString(R.string.menu_signout)
-        };
-        new AlertDialog.Builder(this)
-                .setItems(items, new DialogInterface.OnClickListener() {
-                    public void onClick(DialogInterface d, int which) {
-                        if (which == 0) {
-                            showProfileDialog();
-                        } else {
-                            confirmSignOut();
-                        }
-                    }
-                })
-                .show();
-    }
-
     /**
-     * Read only. Name, employee id, number and password all belong to the admin,
-     * so someone cannot quietly file their calls under a different identity.
+     * The profile: who is signed in (read only: the admin owns these, so nobody
+     * can quietly file calls under someone else) and the latest upload the server
+     * has from them, refreshed every time the app opens or uploads.
      */
     private void showProfileDialog() {
-        View v = getLayoutInflater().inflate(R.layout.dialog_profile, null);
-        setText(v, R.id.txtProfileName, profile.name);
-        setText(v, R.id.txtProfileId, profile.id);
-        setText(v, R.id.txtProfileNumber, profile.defaultNumber);
-        setText(v, R.id.txtProfileEmail, session == null ? "" : session.email);
+        final View v = getLayoutInflater().inflate(R.layout.dialog_profile, null);
+        fillProfile(v);
+        v.findViewById(R.id.btnSignOut).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View b) {
+                if (profileDialog != null) {
+                    profileDialog.dismiss();
+                }
+                confirmSignOut();
+            }
+        });
+        v.findViewById(R.id.btnCheckUpdate).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View b) {
+                checkForUpdate(true);
+            }
+        });
+        profileDialog = new AlertDialog.Builder(this).setView(v).create();
+        profileDialog.show();
+        refreshMe();
+    }
 
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.profile_title)
-                .setView(v)
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+    private void fillProfile(View v) {
+        MeCache me = MeCache.load(this);
+        ((TextView) v.findViewById(R.id.txtAvatar)).setText(initials(profile.name, profile.id));
+        setText(v, R.id.txtProfileName, profile.name);
+        ((TextView) v.findViewById(R.id.txtProfileId)).setText("ID  " + (SimInfo.notEmpty(profile.id) ? profile.id : "—"));
+        String contact = SimInfo.notEmpty(profile.defaultNumber) ? profile.defaultNumber : "";
+        if (session != null && SimInfo.notEmpty(session.email)) {
+            contact += (contact.isEmpty() ? "" : "  ·  ") + session.email;
+        }
+        setText(v, R.id.txtProfileContact, contact);
+        String last = me.lastUploadText();
+        ((TextView) v.findViewById(R.id.txtLastUpload)).setText(last.isEmpty()
+                ? "Nothing uploaded yet"
+                : "Last upload  " + last);
+        ((TextView) v.findViewById(R.id.txtStatToday)).setText("Today\n" + me.todayCalls + " calls · "
+                + me.todayConnected + " connected");
+        ((TextView) v.findViewById(R.id.txtStatWeek)).setText("Last 7 days\n" + me.weekCalls + " calls · "
+                + me.weekConnected + " connected");
+        ((TextView) v.findViewById(R.id.txtVersion)).setText("App version " + UpdateChecker.installedName(this));
     }
 
     private static void setText(View parent, int id, String value) {
@@ -1158,6 +1362,7 @@ public class MainActivity extends Activity {
                             Toast.makeText(MainActivity.this, "Upload failed",
                                     Toast.LENGTH_LONG).show();
                         } else {
+                            refreshMe();
                             txtCount.setText("Uploaded " + r.sent
                                     + (r.sent == 1 ? " row" : " rows") + " to the server");
                             Toast.makeText(MainActivity.this, "Uploaded " + r.sent + " rows",

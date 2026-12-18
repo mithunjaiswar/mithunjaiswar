@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Call Details admin</title>
 <style>
-  :root { --primary:#00695C; --bg:#F4F6F7; --card:#fff; --text:#1d2327; --dim:#5f6b73; --line:#dde3e6; --danger:#B3261E; --ok:#1e7d32; --warn:#9a6700; }
+  :root { --primary:#0284C7; --bg:#F4F6F7; --card:#fff; --text:#1d2327; --dim:#5f6b73; --line:#dde3e6; --danger:#B3261E; --ok:#1e7d32; --warn:#9a6700; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
   header { background:var(--primary); color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px; }
@@ -68,6 +68,16 @@
       <h2>Recording storage</h2>
       <div id="driveText" class="stats">Checking…</div>
       <div class="row"><button class="primary hidden" type="button" id="btnDrive">Connect Google Drive</button></div>
+    </section>
+
+    <section class="card">
+      <h2>Google Sheet (agent-wise call tracking)</h2>
+      <div id="sheetText" class="stats">Checking…</div>
+      <div class="row">
+        <button class="primary hidden" type="button" id="btnSheetCreate">Create the sheet</button>
+        <button class="hidden" type="button" id="btnSheetSync">Sync now</button>
+      </div>
+      <div id="sheetMsg" class="msg"></div>
     </section>
 
     <section class="card">
@@ -168,7 +178,51 @@
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('btnOut').classList.remove('hidden');
     load();
     loadDrive();
+    loadSheet();
   }
+
+  function sheetView(j) {
+    var t = $('sheetText'), s = j.sheet;
+    if (s && s.id) {
+      t.innerHTML = 'Calls are appended to <a target="_blank" rel="noopener" href="' + esc(s.url) + '">this Google Sheet</a> as agents upload.'
+        + '<br>Last sync: ' + esc(s.last_sync_at ? fmt(s.last_sync_at) : 'not yet')
+        + ' · Waiting to copy: ' + esc(j.pending)
+        + (s.last_error ? '<br><span style="color:var(--danger)">Last error: ' + esc(s.last_error) + '</span>' : '');
+      $('btnSheetCreate').textContent = 'Start a new sheet';
+    } else {
+      t.textContent = 'No sheet yet. Creating one copies every call already uploaded, then keeps adding new calls automatically. It is saved in the recordings Drive folder.';
+      $('btnSheetCreate').textContent = 'Create the sheet';
+    }
+    $('btnSheetCreate').classList.remove('hidden');
+    $('btnSheetSync').classList.toggle('hidden', !(s && s.id));
+  }
+  function loadSheet() {
+    api('POST', '/api/sheet', { action: 'status' }).then(sheetView)
+      .catch(function (err) { $('sheetText').textContent = err.message; });
+  }
+  // Big backlogs take several rounds: keep going while each round makes progress.
+  function sheetRun(action, rounds) {
+    $('btnSheetCreate').disabled = $('btnSheetSync').disabled = true;
+    msg($('sheetMsg'), action === 'create' ? 'Creating the sheet…' : 'Syncing…', true);
+    return api('POST', '/api/sheet', { action: action }).then(function (j) {
+      sheetView(j);
+      var out = j.sync || {};
+      if (out.error) { msg($('sheetMsg'), out.error); return; }
+      if (out.reason === 'busy') { msg($('sheetMsg'), 'Another sync is running. Try again in a few seconds.'); return; }
+      if (j.pending > 0 && out.appended > 0 && rounds < 200) {
+        msg($('sheetMsg'), 'Copied ' + out.appended + ' calls, ' + j.pending + ' to go…', true);
+        return sheetRun('sync', rounds + 1);
+      }
+      msg($('sheetMsg'), j.pending > 0 ? j.pending + ' calls still waiting. Press Sync now again.' : 'Sheet is up to date.', j.pending === 0);
+    }).catch(function (err) { msg($('sheetMsg'), err.message); })
+      .then(function () { $('btnSheetCreate').disabled = $('btnSheetSync').disabled = false; });
+  }
+  $('btnSheetCreate').onclick = function () {
+    var again = $('btnSheetCreate').textContent.indexOf('new') >= 0;
+    if (again && !confirm('Start a new sheet? The old sheet is kept as it is, and the new one gets every call again.')) return;
+    sheetRun('create', 0);
+  };
+  $('btnSheetSync').onclick = function () { sheetRun('sync', 0); };
 
   function loadDrive() {
     api('POST', '/api/drive-auth', { action: 'status' }).then(function (d) {

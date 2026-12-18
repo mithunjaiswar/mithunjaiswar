@@ -90,7 +90,7 @@ export async function driveConfigured() {
   return useServiceAccount() || !!(await loadLink());
 }
 
-async function folderId() {
+export async function folderId() {
   if (useServiceAccount()) return process.env.GDRIVE_FOLDER_ID;
   const l = await loadLink();
   return l ? l.folder : null;
@@ -109,7 +109,7 @@ async function tokenRequest(params) {
   return j;
 }
 
-async function accessToken() {
+export async function accessToken() {
   const now = Math.floor(Date.now() / 1000);
   if (cached.token && cached.exp - 60 > now) return cached.token;
   let j;

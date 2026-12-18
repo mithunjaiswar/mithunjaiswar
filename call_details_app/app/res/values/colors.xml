@@ -1,16 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#00695C</color>
-    <color name="primary_dark">#004D40</color>
-    <color name="primary_light">#E0F0ED</color>
-    <color name="bg">#F4F6F7</color>
+    <!-- v5: sky blue. primary passes contrast with white text; sky is the bright accent. -->
+    <color name="primary">#0284C7</color>
+    <color name="primary_dark">#0369A1</color>
+    <color name="primary_light">#E0F2FE</color>
+    <color name="sky">#0EA5E9</color>
+    <color name="sky_soft">#BAE6FD</color>
+    <color name="bg">#F3F8FC</color>
     <color name="card">#FFFFFF</color>
-    <color name="stroke">#DDE3E5</color>
-    <color name="text">#1A1C1E</color>
-    <color name="text_dim">#5F6B70</color>
-    <color name="field">#F1F4F5</color>
+    <color name="stroke">#DCE8F2</color>
+    <color name="text">#0F172A</color>
+    <color name="text_dim">#5B6B7C</color>
+    <color name="field">#F1F6FA</color>
     <color name="danger">#B3261E</color>
     <color name="white">#FFFFFF</color>
+    <color name="ok">#15803D</color>
+    <color name="hangup">#F97316</color>
+    <color name="bar_track">#EEF3F8</color>
     <color name="warn_bg">#FFF4E0</color>
     <color name="warn_stroke">#F0C987</color>
     <color name="warn_text">#7A4B00</color>
