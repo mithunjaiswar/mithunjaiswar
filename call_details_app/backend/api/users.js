@@ -1,5 +1,6 @@
 import {
   sql, json, readJson, authenticate, methodNotAllowed, hashPassword, ensureSchema,
+  phoneDigits,
 } from './_lib.js';
 
 /**
@@ -19,6 +20,8 @@ async function list(res) {
     select email, name, agent_id, phone_number, is_admin, is_active,
            password_hash is not null as has_password,
            pin_hash is not null as has_pin,
+           coalesce(locked_until > now(), false) as locked,
+           (select max(call_at) from calls c where c.user_id = users.id) as last_call,
            created_at,
            (select count(*)::int from calls c where c.user_id = users.id) as calls,
            (select count(*)::int from device_tokens t
@@ -32,7 +35,11 @@ async function upsert(req, res) {
   const body = await readJson(req);
   if (!body) return json(res, 400, { error: 'bad_json' });
 
-  const email = String(body.email || '').trim().toLowerCase();
+  // Agents without a work email are keyed by their mobile number instead.
+  let email = String(body.email || '').trim().toLowerCase();
+  if (!email && phoneDigits(body.phone_number)) {
+    email = `${phoneDigits(body.phone_number)}@phone.local`;
+  }
   if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
     return json(res, 400, { error: 'bad_email', message: 'Enter a valid email address.' });
   }
