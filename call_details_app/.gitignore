@@ -1,0 +1,5 @@
+out/
+build/work/
+*.keystore
+.env*
+node_modules/

@@ -1,0 +1,1182 @@
+package com.calldetails.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.CompoundButton;
+import android.widget.EditText;
+import android.widget.Spinner;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.BufferedWriter;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public class MainActivity extends Activity {
+
+    private static final int REQ_PERMS = 100;
+    private static final int REQ_CREATE_DOC = 200;
+    private static final int REQ_CALL = 101;
+    private static final int REQ_TRACK = 102;
+    private static final int PREVIEW_ROWS = 10;
+    private static final String PREFS = "call_details_prefs";
+
+    // Positions in the date dropdown.
+    private static final int RANGE_TODAY = 0;
+    private static final int RANGE_PICK = 1;
+
+    private LinearLayout cardPermission;
+    private LinearLayout cardPending;
+    private TextView txtPermBody;
+    private TextView txtPending;
+    private LinearLayout rowRange;
+    private TextView txtCount;
+    private TextView txtBreakdown;
+    private TextView txtPreview;
+    private TextView lblSim;
+    private Button btnPermission;
+    private Button btnExport;
+    private Button btnUpload;
+    private Spinner spinnerRange;
+    private Spinner spinnerFrom;
+    private Spinner spinnerTo;
+    private Spinner spinnerSim;
+    private ImageView btnProfile;
+    private Switch switchTrack;
+    private TextView txtTrack;
+    private EditText editDial;
+    private Spinner spinnerCallSim;
+    private TextView lblCallFrom;
+    private Button btnCall;
+    private List<Dialer.Sim> callSims = new ArrayList<Dialer.Sim>();
+    /** A number waiting for the call permission to be granted. */
+    private String pendingDial;
+    private boolean trackSyncing;
+
+    /** Everything the current date range returned. */
+    private final List<CallRecord> loaded = new ArrayList<CallRecord>();
+    /** What survives the SIM filter, and what actually gets exported. */
+    private final List<CallRecord> visible = new ArrayList<CallRecord>();
+
+    private List<SimInfo> sims = new ArrayList<SimInfo>();
+    private final Profile profile = new Profile();
+    private Session session;
+    private String line1 = "";
+
+    private int rangePos = RANGE_TODAY;
+    /**
+     * The picked range, as positions in the From and To dropdowns. Those list
+     * the seven days oldest first, so the default is the whole week.
+     */
+    private int fromIdx = 0;
+    private int toIdx = Days.WINDOW - 1;
+    /** A date changed while the log was being read; read again when it is done. */
+    private boolean reloadQueued;
+    /** The day the dropdown labels were built for, to notice midnight passing. */
+    private String rangeBuiltFor = "";
+    private int lastSkipped;
+    private boolean simReady;
+    private boolean busy;
+    private boolean simsLoaded;
+
+    private ExecutorService exec;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    // ------------------------------------------------------------- lifecycle
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // The app is sign-in first. Anything that reaches this screen without a
+        // session - a stale shortcut, a revoked device - goes back to login.
+        session = Session.load(this);
+        if (!session.isSignedIn()) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
+        setContentView(R.layout.activity_main);
+        exec = Executors.newSingleThreadExecutor();
+
+        cardPermission = (LinearLayout) findViewById(R.id.cardPermission);
+        txtPermBody = (TextView) findViewById(R.id.txtPermBody);
+        cardPending = (LinearLayout) findViewById(R.id.cardPending);
+        txtPending = (TextView) findViewById(R.id.txtPending);
+        rowRange = (LinearLayout) findViewById(R.id.rowRange);
+        txtCount = (TextView) findViewById(R.id.txtCount);
+        txtBreakdown = (TextView) findViewById(R.id.txtBreakdown);
+        txtPreview = (TextView) findViewById(R.id.txtPreview);
+        lblSim = (TextView) findViewById(R.id.lblSim);
+        btnPermission = (Button) findViewById(R.id.btnPermission);
+        btnExport = (Button) findViewById(R.id.btnExport);
+        btnUpload = (Button) findViewById(R.id.btnUpload);
+        spinnerRange = (Spinner) findViewById(R.id.spinnerRange);
+        spinnerFrom = (Spinner) findViewById(R.id.spinnerFrom);
+        spinnerTo = (Spinner) findViewById(R.id.spinnerTo);
+        spinnerSim = (Spinner) findViewById(R.id.spinnerSim);
+        btnProfile = (ImageView) findViewById(R.id.btnProfile);
+        switchTrack = (Switch) findViewById(R.id.switchTrack);
+        txtTrack = (TextView) findViewById(R.id.txtTrack);
+        editDial = (EditText) findViewById(R.id.editDial);
+        spinnerCallSim = (Spinner) findViewById(R.id.spinnerCallSim);
+        lblCallFrom = (TextView) findViewById(R.id.lblCallFrom);
+        btnCall = (Button) findViewById(R.id.btnCall);
+        setupDialer();
+
+        buildRangeSpinner();
+        spinnerRange.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                // Also fires when the adapter is set; only a real change counts.
+                if (pos == rangePos) {
+                    return;
+                }
+                rangePos = pos;
+                showRangeRow();
+                reload();
+            }
+
+            public void onNothingSelected(AdapterView<?> a) {
+            }
+        });
+
+        spinnerFrom.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                if (pos == fromIdx) {
+                    return;
+                }
+                fromIdx = pos;
+                if (toIdx < fromIdx) {
+                    // A range cannot end before it starts: drag the end along.
+                    toIdx = fromIdx;
+                    spinnerTo.setSelection(toIdx);
+                }
+                reload();
+            }
+
+            public void onNothingSelected(AdapterView<?> a) {
+            }
+        });
+
+        spinnerTo.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                if (pos == toIdx) {
+                    return;
+                }
+                toIdx = pos;
+                if (fromIdx > toIdx) {
+                    fromIdx = toIdx;
+                    spinnerFrom.setSelection(fromIdx);
+                }
+                reload();
+            }
+
+            public void onNothingSelected(AdapterView<?> a) {
+            }
+        });
+
+        spinnerSim.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
+                if (!simReady) {
+                    simReady = true;
+                    return;
+                }
+                applySimFilter();
+            }
+
+            public void onNothingSelected(AdapterView<?> a) {
+            }
+        });
+
+        btnProfile.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showAccountMenu();
+            }
+        });
+        btnPermission.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                onPermissionButton();
+            }
+        });
+        btnExport.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startExport();
+            }
+        });
+        btnUpload.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                startUpload();
+            }
+        });
+        loadProfile();
+        setSimSpinner(new ArrayList<SimInfo>());
+        // The automatic 8 pm upload is switched off for now: one phone can carry
+        // several SIMs, and it sent all of them. Anything a previous version
+        // queued is cancelled; restore the line below to bring it back.
+        AutoUploadService.cancelAll(this);
+        // AutoUploadService.ensureScheduled(this);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (!Days.key(System.currentTimeMillis(), TimeZone.getDefault()).equals(rangeBuiltFor)) {
+            // Left open past midnight: "Today" is a different day, and a picked
+            // range may have slipped out of the seven day window.
+            rangePos = RANGE_TODAY;
+            fromIdx = 0;
+            toIdx = Days.WINDOW - 1;
+            buildRangeSpinner();
+            showRangeRow();
+        }
+        refreshPermissionUi();
+        refreshPendingBanner();
+        if (hasCallLogPermission() && !busy) {
+            reload();
+        }
+        loadCallSims();
+        refreshTrackUi(null);
+        if (Tracking.isOn(this)) {
+            AutoUploadService.scheduleTracking(this);
+        }
+        syncTracked();
+    }
+
+    // ------------------------------------------------------- call & track
+
+    private void setupDialer() {
+        switchTrack.setChecked(Tracking.isOn(this));
+        switchTrack.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                if (on == Tracking.isOn(MainActivity.this)) {
+                    return;
+                }
+                Tracking.setOn(MainActivity.this, on);
+                if (on) {
+                    AutoUploadService.scheduleTracking(MainActivity.this);
+                    askTrackingPermissions();
+                    Toast.makeText(MainActivity.this, "Tracking ON", Toast.LENGTH_SHORT).show();
+                } else {
+                    Toast.makeText(MainActivity.this, "Tracking OFF", Toast.LENGTH_SHORT).show();
+                }
+                refreshTrackUi(null);
+                // One last round for calls made before it was switched off.
+                syncTracked();
+            }
+        });
+        btnCall.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                placeCall();
+            }
+        });
+    }
+
+    private void askTrackingPermissions() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return;
+        }
+        List<String> need = new ArrayList<String>();
+        String[] wanted = {android.Manifest.permission.READ_CALL_LOG,
+                android.Manifest.permission.READ_PHONE_STATE, RecordingFinder.permission()};
+        for (int i = 0; i < wanted.length; i++) {
+            if (checkSelfPermission(wanted[i]) != PackageManager.PERMISSION_GRANTED) {
+                need.add(wanted[i]);
+            }
+        }
+        if (!need.isEmpty()) {
+            requestPermissions(need.toArray(new String[need.size()]), REQ_TRACK);
+        }
+    }
+
+    private void loadCallSims() {
+        callSims = Dialer.sims(this);
+        List<String> labels = new ArrayList<String>();
+        for (int i = 0; i < callSims.size(); i++) {
+            labels.add(callSims.get(i).label);
+        }
+        int keep = spinnerCallSim.getSelectedItemPosition();
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerCallSim.setAdapter(a);
+        if (keep < 0) {
+            keep = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("call_sim", 0);
+        }
+        if (keep >= 0 && keep < labels.size()) {
+            spinnerCallSim.setSelection(keep);
+        }
+        boolean show = callSims.size() > 1;
+        spinnerCallSim.setVisibility(show ? View.VISIBLE : View.GONE);
+        lblCallFrom.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void placeCall() {
+        String number = Dialer.clean(editDial.getText().toString());
+        if (number.replace("+", "").length() < 3) {
+            Toast.makeText(this, "Enter a number to call.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                != PackageManager.PERMISSION_GRANTED) {
+            pendingDial = number;
+            requestPermissions(new String[]{android.Manifest.permission.CALL_PHONE,
+                    android.Manifest.permission.READ_PHONE_STATE}, REQ_CALL);
+            return;
+        }
+        Dialer.Sim sim = null;
+        if (!callSims.isEmpty()) {
+            int pos = spinnerCallSim.getSelectedItemPosition();
+            sim = callSims.get(pos >= 0 && pos < callSims.size() ? pos : 0);
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                    .putInt("call_sim", Math.max(pos, 0)).apply();
+        }
+        try {
+            Dialer.call(this, number, sim);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Could not place the call: " + t.getMessage(),
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Syncs tracked calls and recordings in the background, then shows the counts. */
+    private void syncTracked() {
+        if (trackSyncing || Tracking.windows(this).isEmpty()) {
+            return;
+        }
+        trackSyncing = true;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                TrackSync.Stats st;
+                try {
+                    st = TrackSync.run(app);
+                } catch (Throwable t) {
+                    st = new TrackSync.Stats();
+                    st.problem = t.getMessage();
+                }
+                final TrackSync.Stats fst = st;
+                main.post(new Runnable() {
+                    public void run() {
+                        trackSyncing = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        if (fst.unauthorised) {
+                            backToLogin("Your sign-in expired. Please sign in again.");
+                            return;
+                        }
+                        refreshTrackUi(fst);
+                    }
+                });
+            }
+        }, "track-sync-ui").start();
+    }
+
+    private void refreshTrackUi(TrackSync.Stats st) {
+        boolean on = Tracking.isOn(this);
+        if (switchTrack.isChecked() != on) {
+            switchTrack.setChecked(on);
+        }
+        StringBuilder sb = new StringBuilder(getString(on ? R.string.track_on_note
+                : R.string.track_off_note));
+        if (st != null && (on || st.attempts > 0)) {
+            sb.append("\nToday (tracked): ").append(st.attempts).append(" attempts · ")
+                    .append(st.connected).append(" connected · ")
+                    .append(st.recordingsDone).append(" recordings");
+        }
+        String status = Tracking.status(this);
+        if (!status.isEmpty() && !Tracking.windows(this).isEmpty()) {
+            sb.append("\n").append(status);
+        }
+        if (on && !RecordingFinder.allowed(this)) {
+            sb.append("\nAllow audio access so recordings can be uploaded.");
+        }
+        txtTrack.setText(sb.toString());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (exec != null) {
+            exec.shutdownNow();
+        }
+        super.onDestroy();
+    }
+
+    // ------------------------------------------------------------ permissions
+
+    private String[] neededPermissions() {
+        List<String> p = new ArrayList<String>();
+        p.add(android.Manifest.permission.READ_CALL_LOG);
+        p.add(android.Manifest.permission.READ_PHONE_STATE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            p.add("android.permission.READ_PHONE_NUMBERS");
+        }
+        return p.toArray(new String[p.size()]);
+    }
+
+    private boolean hasCallLogPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        return checkSelfPermission(android.Manifest.permission.READ_CALL_LOG)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasPhonePermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            return true;
+        }
+        return checkSelfPermission(android.Manifest.permission.READ_PHONE_STATE)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void refreshPermissionUi() {
+        boolean callLog = hasCallLogPermission();
+        boolean phone = hasPhonePermission();
+        if (callLog && phone) {
+            cardPermission.setVisibility(View.GONE);
+        } else {
+            cardPermission.setVisibility(View.VISIBLE);
+            txtPermBody.setText(callLog
+                    ? "Call log access is on. Phone access is still off, so your SIM name and "
+                    + "number may be blank — you can type the number in your profile instead."
+                    : getString(R.string.perm_body));
+        }
+        setActionsEnabled(callLog && !visible.isEmpty());
+    }
+
+    private void onPermissionButton() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            refreshPermissionUi();
+            return;
+        }
+        String[] perms = neededPermissions();
+        boolean anyMissing = false;
+        boolean anyAskable = false;
+        for (int i = 0; i < perms.length; i++) {
+            if (checkSelfPermission(perms[i]) == PackageManager.PERMISSION_GRANTED) {
+                continue;
+            }
+            anyMissing = true;
+            if (shouldShowRequestPermissionRationale(perms[i])) {
+                anyAskable = true;
+            }
+        }
+        if (!anyMissing) {
+            refreshPermissionUi();
+            return;
+        }
+        // The rationale check also returns false before the very first prompt, so a
+        // permission only counts as permanently denied once the user has been asked.
+        SharedPreferences prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (prefs.getBoolean("asked_once", false) && !anyAskable) {
+            openAppSettings();
+            return;
+        }
+        prefs.edit().putBoolean("asked_once", true).apply();
+        requestPermissions(perms, REQ_PERMS);
+    }
+
+    private void openAppSettings() {
+        Toast.makeText(this, "Enable Call logs and Phone under Permissions.",
+                Toast.LENGTH_LONG).show();
+        try {
+            Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.parse("package:" + getPackageName()));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable t) {
+            Toast.makeText(this, "Open Settings > Apps > Call Details Logs > Permissions.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_CALL) {
+            loadCallSims();
+            boolean granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                    || checkSelfPermission(android.Manifest.permission.CALL_PHONE)
+                    == PackageManager.PERMISSION_GRANTED;
+            if (granted && pendingDial != null) {
+                editDial.setText(pendingDial);
+                placeCall();
+            } else if (!granted) {
+                Toast.makeText(this, "Allow Phone calls permission to call from the app.",
+                        Toast.LENGTH_LONG).show();
+            }
+            pendingDial = null;
+            return;
+        }
+        if (requestCode == REQ_TRACK) {
+            loadCallSims();
+            refreshPermissionUi();
+            refreshTrackUi(null);
+            syncTracked();
+            return;
+        }
+        if (requestCode == REQ_PERMS) {
+            refreshPermissionUi();
+            if (hasCallLogPermission()) {
+                simsLoaded = false;
+                reload();
+            }
+        }
+    }
+
+    // ----------------------------------------------------------- date ranges
+
+    /** Today, or a range inside the last seven days. */
+    private void buildRangeSpinner() {
+        TimeZone tz = TimeZone.getDefault();
+        long now = System.currentTimeMillis();
+        List<String> labels = new ArrayList<String>();
+        labels.add(Days.label(now, 0, tz));
+        labels.add(getString(R.string.range_pick));
+        spinnerRange.setAdapter(dropdown(labels));
+        spinnerRange.setSelection(rangePos);
+
+        // Oldest first, so From reads top to bottom the way a calendar does.
+        List<String> days = new ArrayList<String>();
+        for (int i = 0; i < Days.WINDOW; i++) {
+            days.add(Days.shortLabel(now, daysAgo(i), tz));
+        }
+        spinnerFrom.setAdapter(dropdown(days));
+        spinnerFrom.setSelection(fromIdx);
+        spinnerTo.setAdapter(dropdown(days));
+        spinnerTo.setSelection(toIdx);
+        rangeBuiltFor = Days.key(now, tz);
+    }
+
+    private ArrayAdapter<String> dropdown(List<String> labels) {
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        return a;
+    }
+
+    /** Position in the From and To dropdowns to "how many days back". */
+    private static int daysAgo(int index) {
+        return Days.WINDOW - 1 - index;
+    }
+
+    private void showRangeRow() {
+        rowRange.setVisibility(rangePos == RANGE_PICK ? View.VISIBLE : View.GONE);
+    }
+
+    /** @return {from inclusive, to exclusive} for the current selection. */
+    private long[] currentRange() {
+        TimeZone tz = TimeZone.getDefault();
+        long now = System.currentTimeMillis();
+        if (rangePos == RANGE_PICK) {
+            return new long[]{Days.dayStart(now, daysAgo(fromIdx), tz),
+                    Days.dayStart(now, daysAgo(toIdx) - 1, tz)};
+        }
+        return new long[]{Days.dayStart(now, 0, tz), Long.MAX_VALUE};
+    }
+
+    // ------------------------------------------------------- upload reminder
+
+    /** Shows the older of yesterday and today when it has not been uploaded. */
+    private void refreshPendingBanner() {
+        int pending = UploadState.pendingDaysAgo(this);
+        if (pending < 0) {
+            cardPending.setVisibility(View.GONE);
+            Notifier.cancel(this);
+            return;
+        }
+        txtPending.setText("Upload pending for "
+                + Days.phrase(System.currentTimeMillis(), pending, TimeZone.getDefault()));
+        cardPending.setVisibility(View.VISIBLE);
+    }
+
+    // ------------------------------------------------------------- load flow
+
+    private void reload() {
+        if (!hasCallLogPermission()) {
+            return;
+        }
+        if (busy) {
+            reloadQueued = true;
+            return;
+        }
+        reloadQueued = false;
+        busy = true;
+        txtCount.setText("Reading call log…");
+        setActionsEnabled(false);
+
+        final long[] range = currentRange();
+        final Context app = getApplicationContext();
+        final boolean needSims = !simsLoaded;
+
+        exec.execute(new Runnable() {
+            public void run() {
+                List<SimInfo> foundSims = sims;
+                String foundLine1 = line1;
+                List<CallRecord> rows;
+                String error = null;
+                int skipped = 0;
+                try {
+                    if (needSims) {
+                        foundSims = SimResolver.loadSims(app);
+                        if (foundSims.isEmpty()) {
+                            // Always keep one entry so there is somewhere to type a number.
+                            foundSims.add(new SimInfo());
+                        }
+                        foundLine1 = SimResolver.line1Number(app);
+                    }
+                    rows = CallLogReader.read(app, range[0], range[1], foundSims);
+                    skipped = CallLogReader.lastSkippedCount;
+                } catch (Throwable t) {
+                    rows = new ArrayList<CallRecord>();
+                    error = t.getMessage() == null ? t.toString() : t.getMessage();
+                }
+                final List<SimInfo> fSims = foundSims;
+                final String fLine1 = foundLine1;
+                final List<CallRecord> fRows = rows;
+                final String fError = error;
+                final int fSkipped = skipped;
+                main.post(new Runnable() {
+                    public void run() {
+                        onLoaded(needSims, fSims, fLine1, fRows, fError, fSkipped);
+                    }
+                });
+            }
+        });
+    }
+
+    private void onLoaded(boolean simsWereLoaded, List<SimInfo> foundSims, String foundLine1,
+                          List<CallRecord> rows, String error, int skipped) {
+        busy = false;
+        if (isFinishing()) {
+            return;
+        }
+        if (reloadQueued) {
+            // The dates moved on while this was being read; it is already stale.
+            reload();
+            return;
+        }
+        if (error != null) {
+            txtCount.setText("Could not read the call log: " + error);
+            setActionsEnabled(false);
+            return;
+        }
+        if (simsWereLoaded) {
+            sims = foundSims;
+            line1 = foundLine1;
+            simsLoaded = true;
+            setSimSpinner(sims);
+        }
+        loaded.clear();
+        loaded.addAll(rows);
+        lastSkipped = skipped;
+        applySimFilter();
+    }
+
+    /** Narrows the loaded rows to the chosen SIM. No re-query needed. */
+    private void applySimFilter() {
+        visible.clear();
+        int pos = spinnerSim.getSelectedItemPosition();
+        if (pos <= 0 || pos - 1 >= sims.size()) {
+            visible.addAll(loaded);
+        } else {
+            SimInfo want = sims.get(pos - 1);
+            for (int i = 0; i < loaded.size(); i++) {
+                CallRecord r = loaded.get(i);
+                if (SimMatcher.match(sims, r.phoneAccountId) == want) {
+                    visible.add(r);
+                }
+            }
+        }
+        SimMatcher.applyProfile(visible, sims, profile, line1);
+        refreshCounts();
+        refreshPreview();
+    }
+
+    private void refreshCounts() {
+        Summary s = Summary.of(visible);
+        StringBuilder sb = new StringBuilder();
+        if (s.total == 0) {
+            sb.append("No calls on this date.");
+        } else {
+            sb.append(s.total).append(s.total == 1 ? " call" : " calls");
+            String range = s.range(TimeZone.getDefault());
+            if (range.length() > 0) {
+                sb.append("   ·   ").append(range);
+            }
+        }
+        txtCount.setText(sb.toString());
+
+        StringBuilder b = new StringBuilder();
+        if (s.total > 0) {
+            b.append(s.breakdown());
+            b.append("\nTalk time ").append(CsvCore.durationHms(s.totalDurationSec));
+        }
+        if (lastSkipped > 0) {
+            if (b.length() > 0) {
+                b.append('\n');
+            }
+            b.append(lastSkipped).append(lastSkipped == 1
+                    ? " call skipped (no usable number)"
+                    : " calls skipped (no usable number)");
+        }
+        txtBreakdown.setText(b.toString());
+        txtBreakdown.setVisibility(b.length() == 0 ? View.GONE : View.VISIBLE);
+        setActionsEnabled(!visible.isEmpty());
+    }
+
+    private void refreshPreview() {
+        if (visible.isEmpty()) {
+            txtPreview.setText(getString(R.string.preview_empty));
+            return;
+        }
+        CsvCore core = new CsvCore(TimeZone.getDefault());
+        StringBuilder sb = new StringBuilder();
+        sb.append(CsvCore.headerLine()).append('\n');
+        int n = Math.min(PREVIEW_ROWS, visible.size());
+        for (int i = 0; i < n; i++) {
+            sb.append(core.row(visible.get(i), profile)).append('\n');
+        }
+        if (visible.size() > n) {
+            sb.append("… ").append(visible.size() - n).append(" more rows");
+        }
+        txtPreview.setText(sb.toString());
+    }
+
+    // ---------------------------------------------------------------- profile
+
+    /** The account is the single source of truth; nothing here is editable. */
+    private void loadProfile() {
+        if (session == null) {
+            return;
+        }
+        Profile fromAccount = session.profile();
+        profile.name = fromAccount.name;
+        profile.id = fromAccount.id;
+        profile.defaultNumber = fromAccount.defaultNumber;
+        profile.simNumbers.clear();
+    }
+
+    private void setActionsEnabled(boolean enabled) {
+        btnExport.setEnabled(enabled);
+        btnUpload.setEnabled(enabled);
+    }
+
+    /** The header chip: who is signed in, and the way out. */
+    private void showAccountMenu() {
+        final String[] items = {
+                getString(R.string.menu_profile),
+                getString(R.string.menu_signout)
+        };
+        new AlertDialog.Builder(this)
+                .setItems(items, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        if (which == 0) {
+                            showProfileDialog();
+                        } else {
+                            confirmSignOut();
+                        }
+                    }
+                })
+                .show();
+    }
+
+    /**
+     * Read only. Name, employee id, number and password all belong to the admin,
+     * so someone cannot quietly file their calls under a different identity.
+     */
+    private void showProfileDialog() {
+        View v = getLayoutInflater().inflate(R.layout.dialog_profile, null);
+        setText(v, R.id.txtProfileName, profile.name);
+        setText(v, R.id.txtProfileId, profile.id);
+        setText(v, R.id.txtProfileNumber, profile.defaultNumber);
+        setText(v, R.id.txtProfileEmail, session == null ? "" : session.email);
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.profile_title)
+                .setView(v)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
+    private static void setText(View parent, int id, String value) {
+        TextView t = (TextView) parent.findViewById(id);
+        t.setText(SimInfo.notEmpty(value) ? value : "—");
+    }
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    // ------------------------------------------------------------ SIM chooser
+
+    private void setSimSpinner(List<SimInfo> list) {
+        List<String> labels = new ArrayList<String>();
+        labels.add(getString(R.string.sim_all));
+        for (int i = 0; i < list.size(); i++) {
+            SimInfo s = list.get(i);
+            // Same words as the sim_slot column, so what you pick and what you
+            // read in the data line up.
+            String slot = CsvCore.simSlotName(s.slotIndex);
+            String carrier = SimInfo.notEmpty(s.carrierName) ? s.carrierName : s.displayName;
+            String label = slot.isEmpty() ? s.label()
+                    : Character.toUpperCase(slot.charAt(0)) + slot.substring(1);
+            if (SimInfo.notEmpty(carrier)) {
+                label = label + " — " + carrier;
+            }
+            labels.add(label);
+        }
+        simReady = false;
+        ArrayAdapter<String> a = new ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_item, labels);
+        a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerSim.setAdapter(a);
+        spinnerSim.setSelection(0);
+        // A single SIM phone has nothing to choose between.
+        boolean show = list.size() > 1;
+        spinnerSim.setVisibility(show ? View.VISIBLE : View.GONE);
+        lblSim.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    // --------------------------------------------------------------- exporting
+
+    private String suggestedFileName() {
+        SimpleDateFormat f = new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US);
+        return "call_log_" + f.format(new Date()) + ".csv";
+    }
+
+    private void startExport() {
+        if (busy) {
+            return;
+        }
+        if (!hasCallLogPermission()) {
+            onPermissionButton();
+            return;
+        }
+        if (visible.isEmpty()) {
+            Toast.makeText(this, "Nothing to export for this date.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        SimMatcher.applyProfile(visible, sims, profile, line1);
+
+        Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("text/csv");
+        i.putExtra(Intent.EXTRA_TITLE, suggestedFileName());
+        try {
+            startActivityForResult(i, REQ_CREATE_DOC);
+        } catch (Throwable t) {
+            Toast.makeText(this, "No file picker available on this device.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_CREATE_DOC) {
+            return;
+        }
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        writeCsv(data.getData());
+    }
+
+    private void writeCsv(final Uri uri) {
+        busy = true;
+        setActionsEnabled(false);
+        txtCount.setText("Writing CSV…");
+        final Context app = getApplicationContext();
+        final List<CallRecord> snapshot = new ArrayList<CallRecord>(visible);
+        final Profile p = profile;
+
+        exec.execute(new Runnable() {
+            public void run() {
+                String error = null;
+                int written = 0;
+                OutputStream os = null;
+                BufferedWriter w = null;
+                try {
+                    try {
+                        // "wt" truncates first, which matters when the user picks an
+                        // existing file. Not every provider accepts the mode.
+                        os = app.getContentResolver().openOutputStream(uri, "wt");
+                    } catch (Throwable modeUnsupported) {
+                        os = app.getContentResolver().openOutputStream(uri);
+                    }
+                    if (os == null) {
+                        throw new IllegalStateException("could not open the chosen file");
+                    }
+                    w = new BufferedWriter(new OutputStreamWriter(os, "UTF-8"), 32 * 1024);
+                    CsvCore core = new CsvCore(TimeZone.getDefault());
+                    w.write(CsvCore.headerLine());
+                    w.write(CsvCore.EOL);
+                    for (int i = 0; i < snapshot.size(); i++) {
+                        w.write(core.row(snapshot.get(i), p));
+                        w.write(CsvCore.EOL);
+                        written++;
+                    }
+                    w.flush();
+                } catch (Throwable t) {
+                    error = t.getMessage() == null ? t.toString() : t.getMessage();
+                } finally {
+                    closeQuietly(w);
+                    closeQuietly(os);
+                }
+                final String fError = error;
+                final int fWritten = written;
+                main.post(new Runnable() {
+                    public void run() {
+                        busy = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        setActionsEnabled(!visible.isEmpty());
+                        if (fError != null) {
+                            txtCount.setText("Export failed: " + fError);
+                            Toast.makeText(MainActivity.this, "Export failed",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            txtCount.setText("Exported " + fWritten
+                                    + (fWritten == 1 ? " row" : " rows"));
+                            offerToOpen(fWritten);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    // ----------------------------------------------------- opening the CSV
+
+    /** After a save: open the file in a spreadsheet app, or just carry on. */
+    private void offerToOpen(int rows) {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.export_done_title)
+                .setMessage("Saved " + rows + (rows == 1 ? " row." : " rows.")
+                        + " You can open it now in another app, or just leave it saved.")
+                .setPositiveButton(R.string.btn_open, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        openInAnotherApp();
+                    }
+                })
+                .setNegativeButton(R.string.btn_done, null)
+                .show();
+    }
+
+    /**
+     * Writes the same CSV to the app's cache and opens it in whatever the phone
+     * has - a spreadsheet, a text editor, Drive. Nothing is uploaded by this.
+     */
+    private void openInAnotherApp() {
+        if (busy || visible.isEmpty()) {
+            Toast.makeText(this, "Nothing to open for this date.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        SimMatcher.applyProfile(visible, sims, profile, line1);
+
+        java.io.File dir = new java.io.File(getCacheDir(), CsvProvider.DIR);
+        java.io.File file = new java.io.File(dir, suggestedFileName());
+        BufferedWriter w = null;
+        try {
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new java.io.IOException("could not create the preview folder");
+            }
+            // Only ever keep the newest preview around.
+            java.io.File[] old = dir.listFiles();
+            if (old != null) {
+                for (int i = 0; i < old.length; i++) {
+                    old[i].delete();
+                }
+            }
+            w = new BufferedWriter(new OutputStreamWriter(
+                    new java.io.FileOutputStream(file), "UTF-8"), 32 * 1024);
+            CsvCore core = new CsvCore(TimeZone.getDefault());
+            w.write(CsvCore.headerLine());
+            w.write(CsvCore.EOL);
+            for (int i = 0; i < visible.size(); i++) {
+                w.write(core.row(visible.get(i), profile));
+                w.write(CsvCore.EOL);
+            }
+            w.flush();
+        } catch (Throwable t) {
+            closeQuietly(w);
+            String m = t.getMessage() == null ? t.toString() : t.getMessage();
+            txtCount.setText("Could not open the CSV: " + m);
+            return;
+        }
+        closeQuietly(w);
+
+        Uri uri = CsvProvider.uriFor(file.getName());
+        Intent view = new Intent(Intent.ACTION_VIEW);
+        view.setDataAndType(uri, "text/csv");
+        view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(Intent.createChooser(view, getString(R.string.btn_open)));
+        } catch (Throwable t) {
+            Toast.makeText(this, "No app on this phone can open a CSV.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    // ------------------------------------------------------------- uploading
+
+    private void confirmSignOut() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.menu_signout)
+                .setMessage("Sign out of " + (SimInfo.notEmpty(session.email)
+                        ? session.email : "this account") + "?")
+                .setPositiveButton(R.string.menu_signout,
+                        new DialogInterface.OnClickListener() {
+                            public void onClick(DialogInterface d, int which) {
+                                Session.signOut(MainActivity.this);
+                                goToLogin();
+                            }
+                        })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
+    private void backToLogin(String why) {
+        Session.signOut(this);
+        Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        goToLogin();
+    }
+
+    /**
+     * Clears the stack on the way out. Without the flags a stale MainActivity can
+     * still be sitting behind the login screen, which is both confusing and a way
+     * back into data the revoked session should no longer reach.
+     */
+    private void goToLogin() {
+        // Tracking belongs to the person signed in; it stops with them.
+        Tracking.setOn(this, false);
+        AutoUploadService.cancelTracking(this);
+        Intent i = new Intent(this, LoginActivity.class);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        startActivity(i);
+        finish();
+    }
+
+    /**
+     * Sends the visible rows to the backend in batches, so one oversized request
+     * cannot fail the whole upload and progress can be shown as it goes.
+     */
+    private void startUpload() {
+        if (busy) {
+            return;
+        }
+        if (!hasCallLogPermission()) {
+            onPermissionButton();
+            return;
+        }
+        if (session == null || !session.isSignedIn()) {
+            backToLogin(getString(R.string.cloud_not_setup));
+            return;
+        }
+        if (visible.isEmpty()) {
+            Toast.makeText(this, "Nothing to upload for this date.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        SimMatcher.applyProfile(visible, sims, profile, line1);
+
+        busy = true;
+        setActionsEnabled(false);
+
+        final List<CallRecord> snapshot = new ArrayList<CallRecord>(visible);
+        final Profile p = profile;
+        final Session s = session;
+        final Context app = getApplicationContext();
+        final long[] range = currentRange();
+
+        exec.execute(new Runnable() {
+            public void run() {
+                final Uploader.Result r = Uploader.send(s, snapshot, p, new Uploader.Progress() {
+                    public void sent(final int done, final int total) {
+                        main.post(new Runnable() {
+                            public void run() {
+                                if (!isFinishing()) {
+                                    txtCount.setText("Uploading " + done + " of " + total + "…");
+                                }
+                            }
+                        });
+                    }
+                });
+                if (r.ok()) {
+                    UploadState.markCovered(app, range[0], range[1]);
+                }
+                main.post(new Runnable() {
+                    public void run() {
+                        busy = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        setActionsEnabled(!visible.isEmpty());
+                        if (r.unauthorised) {
+                            backToLogin("Your sign-in expired. Please sign in again.");
+                            return;
+                        }
+                        refreshPendingBanner();
+                        if (r.error != null) {
+                            txtCount.setText("Upload failed after " + r.sent + " rows: " + r.error);
+                            Toast.makeText(MainActivity.this, "Upload failed",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            txtCount.setText("Uploaded " + r.sent
+                                    + (r.sent == 1 ? " row" : " rows") + " to the server");
+                            Toast.makeText(MainActivity.this, "Uploaded " + r.sent + " rows",
+                                    Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    private static void closeQuietly(java.io.Closeable c) {
+        if (c == null) {
+            return;
+        }
+        try {
+            c.close();
+        } catch (Throwable ignored) {
+            // nothing useful to do
+        }
+    }
+}

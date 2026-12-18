@@ -1,0 +1,202 @@
+package com.calldetails.app;
+
+import android.content.Context;
+import android.content.pm.PackageManager;
+import android.os.Build;
+
+import java.io.InputStream;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/**
+ * Sends tracked calls and their recordings. Runs when the app comes to the
+ * front and every ~15 minutes in the background while tracking is on.
+ */
+final class TrackSync {
+
+    /** A recording can take a moment to be written after the call ends. */
+    private static final long SETTLE_MS = 20L * 1000L;
+    /** Stop looking for a recording this long after the call. */
+    private static final long GIVE_UP_MS = 3L * 3600L * 1000L;
+
+    static final class Stats {
+        int attempts;
+        int connected;
+        int sentNow;
+        int recordingsNow;
+        int recordingsDone;
+        String problem;
+        boolean unauthorised;
+    }
+
+    private TrackSync() {
+    }
+
+    static synchronized Stats run(Context ctx) {
+        Stats st = new Stats();
+        List<long[]> windows = Tracking.windows(ctx);
+        Session session = Session.load(ctx);
+        if (windows.isEmpty() || !session.isSignedIn() || !callLogAllowed(ctx)) {
+            return st;
+        }
+        long now = System.currentTimeMillis();
+        long from = Math.max(Tracking.earliest(windows), now - 7L * 24L * 3600L * 1000L);
+
+        List<CallRecord> rows;
+        Profile profile = session.profile();
+        try {
+            List<SimInfo> sims = SimResolver.loadSims(ctx);
+            if (sims.isEmpty()) {
+                sims.add(new SimInfo());
+            }
+            rows = CallLogReader.read(ctx, from, Long.MAX_VALUE, sims);
+            SimMatcher.applyProfile(rows, sims, profile, SimResolver.line1Number(ctx));
+        } catch (Throwable t) {
+            st.problem = t.getMessage();
+            return st;
+        }
+
+        long todayStart = Days.dayStart(now, 0, java.util.TimeZone.getDefault());
+        Set<String> sent = Tracking.sentKeys(ctx);
+        Set<String> rec = Tracking.recDone(ctx);
+        List<CallRecord> tracked = new ArrayList<CallRecord>();
+        List<CallRecord> toSend = new ArrayList<CallRecord>();
+        for (int i = 0; i < rows.size(); i++) {
+            CallRecord r = rows.get(i);
+            if (!Tracking.covers(windows, r.dateMillis)) {
+                continue;
+            }
+            r.tracked = true;
+            tracked.add(r);
+            if (r.dateMillis >= todayStart && CsvCore.callCategory(r.type).equals("outgoing")) {
+                st.attempts++;
+                if (r.durationSec > 0) {
+                    st.connected++;
+                }
+            }
+            if (!sent.contains(key(r))) {
+                toSend.add(r);
+            }
+        }
+
+        if (!toSend.isEmpty()) {
+            Uploader.Result res = Uploader.send(session, toSend, profile, null);
+            if (res.unauthorised) {
+                st.unauthorised = true;
+                return st;
+            }
+            if (res.ok()) {
+                for (int i = 0; i < toSend.size(); i++) {
+                    sent.add(key(toSend.get(i)));
+                }
+                st.sentNow = toSend.size();
+            } else {
+                st.problem = res.error;
+            }
+        }
+
+        // Recordings, only for calls the server already has.
+        if (!RecordingFinder.allowed(ctx)) {
+            st.problem = st.problem != null ? st.problem : "Allow audio access to upload recordings.";
+        } else {
+            for (int i = 0; i < tracked.size(); i++) {
+                CallRecord r = tracked.get(i);
+                String k = key(r);
+                long end = r.dateMillis + r.durationSec * 1000L;
+                if (r.durationSec <= 0 || rec.contains(k) || !sent.contains(k)
+                        || now - end < SETTLE_MS) {
+                    continue;
+                }
+                String out = uploadRecording(ctx, session, r, k);
+                if ("done".equals(out)) {
+                    rec.add(k);
+                    st.recordingsNow++;
+                } else if ("none".equals(out)) {
+                    if (now - end > GIVE_UP_MS) {
+                        rec.add(k); // no recording was ever saved for this call
+                    }
+                } else if (out != null) {
+                    st.problem = out;
+                    break; // storage or network trouble: try again next round
+                }
+            }
+        }
+        for (int i = 0; i < tracked.size(); i++) {
+            if (tracked.get(i).dateMillis >= todayStart && rec.contains(key(tracked.get(i)))
+                    && tracked.get(i).durationSec > 0) {
+                st.recordingsDone++;
+            }
+        }
+        Tracking.saveKeys(ctx, sent, rec);
+        String when = new SimpleDateFormat("h:mm a", Locale.US).format(new Date());
+        Tracking.setStatus(ctx, "Last sync " + when
+                + (st.problem != null ? " — " + st.problem : ""));
+        return st;
+    }
+
+    /** "done", "none" (no file found yet) or a problem to show. */
+    private static String uploadRecording(Context ctx, Session s, CallRecord r, String k) {
+        RecordingFinder.Found f = RecordingFinder.find(ctx, r);
+        if (f == null) {
+            return "none";
+        }
+        String startBody = "{\"action\":\"start\",\"call_key\":\"" + CallJson.escape(k)
+                + "\",\"file_name\":\"" + CallJson.escape(f.name)
+                + "\",\"mime\":\"" + CallJson.escape(f.mime)
+                + "\",\"size\":" + f.size + "}";
+        ApiClient.JsonReply start = ApiClient.postJson(s.serverUrl, s.token, "/api/recordings", startBody);
+        if (start.status == 409) {
+            return null; // call not on the server yet; next round
+        }
+        if (!start.ok()) {
+            return start.status == 503 ? "Recording storage is not set up yet."
+                    : "Recording upload failed: " + start.message;
+        }
+        if (start.body.optBoolean("already", false)) {
+            return "done";
+        }
+        String url = start.body.optString("upload_url", "");
+        if (url.isEmpty()) {
+            return "Recording upload failed.";
+        }
+        String fileId = null;
+        InputStream in = null;
+        try {
+            in = ctx.getContentResolver().openInputStream(f.uri);
+            if (in != null) {
+                fileId = ApiClient.putFile(url, in, f.size, f.mime);
+            }
+        } catch (Throwable ignored) {
+            // reported below
+        } finally {
+            try {
+                if (in != null) {
+                    in.close();
+                }
+            } catch (Throwable ignored) {
+                // nothing to do
+            }
+        }
+        if (fileId == null) {
+            return "Recording upload failed. Will retry.";
+        }
+        String doneBody = "{\"action\":\"done\",\"call_key\":\"" + CallJson.escape(k)
+                + "\",\"file_id\":\"" + CallJson.escape(fileId) + "\"}";
+        ApiClient.JsonReply done = ApiClient.postJson(s.serverUrl, s.token, "/api/recordings", doneBody);
+        return done.ok() ? "done" : "Recording upload failed: " + done.message;
+    }
+
+    static String key(CallRecord r) {
+        return CallJson.callKey(r, r.myNumber == null ? "" : r.myNumber.trim());
+    }
+
+    private static boolean callLogAllowed(Context ctx) {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || ctx.checkSelfPermission(android.Manifest.permission.READ_CALL_LOG)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+}

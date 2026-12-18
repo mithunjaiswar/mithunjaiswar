@@ -1,0 +1,10 @@
+{
+  "name": "call-details-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Allowlist login plus call log ingest for the Call Details CSV Android app.",
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  }
+}
