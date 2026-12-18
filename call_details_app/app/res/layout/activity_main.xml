@@ -17,6 +17,19 @@
         android:paddingRight="16dp"
         android:paddingBottom="16dp">
 
+        <!-- shown only on the "Upload old data" screen -->
+        <TextView
+            android:id="@+id/btnBack"
+            android:layout_width="40dp"
+            android:layout_height="44dp"
+            android:layout_marginLeft="-8dp"
+            android:contentDescription="@string/back"
+            android:gravity="center"
+            android:text="←"
+            android:textColor="@color/white"
+            android:textSize="22sp"
+            android:visibility="gone" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -24,6 +37,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/txtTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/app_name"
@@ -261,6 +275,7 @@
                 android:padding="16dp">
 
                 <TextView
+                    android:id="@+id/txtFiltersTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/filters_title"
@@ -269,6 +284,7 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/lblRange"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:paddingTop="10dp"
@@ -392,6 +408,7 @@
 
             <!-- 3. preview card -->
             <LinearLayout
+                android:id="@+id/cardPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -427,6 +444,7 @@
 
     <!-- pinned action bar: upload first, the CSV file second -->
     <LinearLayout
+        android:id="@+id/barActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/card"

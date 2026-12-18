@@ -60,10 +60,10 @@
     <string name="label_pin">PIN</string>
     <string name="hint_pin">4 digit PIN</string>
 
-    <string name="dial_title">Call &amp; track</string>
+    <string name="dial_title">Automatic tracking</string>
     <string name="track_label">Tracking</string>
-    <string name="track_off_note">Tracking is off. Calls are not tracked and recordings are not uploaded.</string>
-    <string name="track_on_note">Tracking is on. Every call is synced, with its recording.</string>
+    <string name="track_off_note">Off. Turn it on and every call is uploaded automatically, with its recording. Nothing else to do.</string>
+    <string name="track_on_note">On. Every call is uploaded automatically, with its recording.</string>
     <string name="hint_dial">Number to call</string>
     <string name="label_call_from">Call from</string>
     <string name="btn_call">Call</string>
@@ -80,4 +80,9 @@
     <string name="update_title">Update the app</string>
     <string name="update_allow">To install updates, allow this app to install apps. Turn on \"Allow from this source\", then come back and tap Update again.</string>
 
+    <string name="btn_old_data">Upload old data / Export CSV</string>
+    <string name="old_title">Upload old data</string>
+    <string name="old_sub">Calls from before tracking was on</string>
+    <string name="today_title">Today</string>
+    <string name="track_needs_perm">Tracking needs the Call log and Phone permissions. Allow them to turn it on.</string>
 </resources>

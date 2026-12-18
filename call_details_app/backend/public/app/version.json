@@ -1,9 +1,9 @@
 {
-  "version_code": 6,
-  "version_name": "5.0",
-  "apk_url": "/call-details-logs-v5.0.apk",
-  "sha256": "72510d2d221f18638c91a358d47f4211b15afa61adaebfc6869d410e87220fbd",
-  "size": 121593,
-  "notes": "New sky-blue look, cleaner profile with your latest upload, 7-day performance view, and updates inside the app.",
-  "published_at": "2026-12-18T17:18:14.348Z"
+  "version_code": 7,
+  "version_name": "5.1",
+  "apk_url": "/call-details-logs-v5.1.apk",
+  "sha256": "4d55461572e9b9d5da3cc82e02c1c97fe6dbc49dde9b76faf80df0b9ce7e9799",
+  "size": 125689,
+  "notes": "Simpler screen: the Tracking switch does everything. Upload old data and Export CSV are now in the profile menu.",
+  "published_at": "2026-12-18T18:52:14.495Z"
 }

@@ -79,6 +79,16 @@ public class MainActivity extends Activity {
     private boolean updating;
     private boolean meRefreshing;
     private AlertDialog profileDialog;
+    /**
+     * v5.1: the main screen is just tracking, calling and today's numbers. The
+     * date picker, preview, Upload and Export live on a second copy of this
+     * screen, opened from the profile menu ("Upload old data"), for calls made
+     * before tracking was switched on.
+     */
+    static final String EXTRA_OLD_DATA = "old_data";
+    private boolean oldData;
+    /** True while the tracking permission prompt is open: no warnings then. */
+    private boolean askingPerms;
     private Switch switchTrack;
     private TextView txtTrack;
     private EditText editDial;
@@ -134,6 +144,7 @@ public class MainActivity extends Activity {
             return;
         }
 
+        oldData = getIntent().getBooleanExtra(EXTRA_OLD_DATA, false);
         setContentView(R.layout.activity_main);
         exec = Executors.newSingleThreadExecutor();
 
@@ -261,6 +272,7 @@ public class MainActivity extends Activity {
             }
         });
         loadProfile();
+        applyMode();
         setSimSpinner(new ArrayList<SimInfo>());
         // The automatic 8 pm upload is switched off for now: one phone can carry
         // several SIMs, and it sent all of them. Anything a previous version
@@ -283,21 +295,63 @@ public class MainActivity extends Activity {
         }
         refreshPermissionUi();
         refreshPendingBanner();
-        if (hasCallLogPermission() && !busy) {
+        if (!busy) {
             reload();
         }
         loadCallSims();
         refreshTrackUi(null);
         if (Tracking.isOn(this)) {
             AutoUploadService.scheduleTracking(this);
+            // ON means everything is automatic: if a permission was taken away
+            // in Settings, ask again here instead of telling the user to toggle.
+            if (!oldData && !askingPerms && !(hasCallLogPermission() && hasPhonePermission())) {
+                askTrackingPermissions();
+            }
         }
         syncTracked();
+        if (oldData) {
+            return;
+        }
         refreshHeader();
         refreshMe();
         showUpdate(UpdateChecker.cached(this));
         if (UpdateChecker.due(this)) {
             checkForUpdate(false);
         }
+    }
+
+    /** Shows only what belongs on this screen. */
+    private void applyMode() {
+        int main = oldData ? View.GONE : View.VISIBLE;
+        int old = oldData ? View.VISIBLE : View.GONE;
+        findViewById(R.id.cardDial).setVisibility(main);
+        findViewById(R.id.btnWeek).setVisibility(main);
+        findViewById(R.id.cardPreview).setVisibility(old);
+        findViewById(R.id.barActions).setVisibility(old);
+        findViewById(R.id.lblRange).setVisibility(old);
+        spinnerRange.setVisibility(old);
+        btnProfile.setVisibility(main);
+        TextView back = (TextView) findViewById(R.id.btnBack);
+        back.setVisibility(old);
+        back.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                finish();
+            }
+        });
+        ((TextView) findViewById(R.id.txtFiltersTitle)).setText(oldData
+                ? R.string.filters_title : R.string.today_title);
+        if (oldData) {
+            ((TextView) findViewById(R.id.txtTitle)).setText(R.string.old_title);
+            txtHeaderSub.setText(R.string.old_sub);
+            // Today is already uploaded by tracking: start on a date range.
+            rangePos = RANGE_PICK;
+            spinnerRange.setSelection(RANGE_PICK);
+            showRangeRow();
+        }
+    }
+
+    private void openOldData() {
+        startActivity(new Intent(this, MainActivity.class).putExtra(EXTRA_OLD_DATA, true));
     }
 
     // --------------------------------------------------- profile + updates
@@ -497,16 +551,48 @@ public class MainActivity extends Activity {
             return;
         }
         List<String> need = new ArrayList<String>();
-        String[] wanted = {android.Manifest.permission.READ_CALL_LOG,
-                android.Manifest.permission.READ_PHONE_STATE, RecordingFinder.permission()};
+        List<String> all = new ArrayList<String>();
+        all.add(android.Manifest.permission.READ_CALL_LOG);
+        all.add(android.Manifest.permission.READ_PHONE_STATE);
+        all.add(android.Manifest.permission.CALL_PHONE);
+        all.add(RecordingFinder.permission());
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            all.add("android.permission.READ_PHONE_NUMBERS");
+        }
+        String[] wanted = all.toArray(new String[all.size()]);
         for (int i = 0; i < wanted.length; i++) {
             if (checkSelfPermission(wanted[i]) != PackageManager.PERMISSION_GRANTED) {
                 need.add(wanted[i]);
             }
         }
         if (!need.isEmpty()) {
+            askingPerms = true;
             requestPermissions(need.toArray(new String[need.size()]), REQ_TRACK);
         }
+    }
+
+    /** Tracking was refused its permissions: say why, and offer the way to fix it. */
+    private void explainTrackingPermission() {
+        boolean canAskAgain = Build.VERSION.SDK_INT < Build.VERSION_CODES.M
+                || shouldShowRequestPermissionRationale(android.Manifest.permission.READ_CALL_LOG)
+                || shouldShowRequestPermissionRationale(android.Manifest.permission.READ_PHONE_STATE);
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setMessage(R.string.track_needs_perm)
+                .setNegativeButton(R.string.btn_cancel, null);
+        if (canAskAgain) {
+            b.setPositiveButton("Allow", new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int which) {
+                    switchTrack.setChecked(true);
+                }
+            });
+        } else {
+            b.setPositiveButton("Open settings", new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int which) {
+                    openAppSettings();
+                }
+            });
+        }
+        b.show();
     }
 
     private void loadCallSims() {
@@ -613,7 +699,10 @@ public class MainActivity extends Activity {
         if (!status.isEmpty() && !Tracking.windows(this).isEmpty()) {
             sb.append("\n").append(status);
         }
-        if (on && !RecordingFinder.allowed(this)) {
+        if (on && !askingPerms && !(hasCallLogPermission() && hasPhonePermission())) {
+            sb.append("\nPermission is off, so nothing is being uploaded.");
+        }
+        if (on && !askingPerms && !RecordingFinder.allowed(this)) {
             sb.append("\nAllow audio access so recordings can be uploaded.");
         }
         txtTrack.setText(sb.toString());
@@ -658,7 +747,7 @@ public class MainActivity extends Activity {
     private void refreshPermissionUi() {
         boolean callLog = hasCallLogPermission();
         boolean phone = hasPhonePermission();
-        if (callLog && phone) {
+        if ((callLog && phone) || !oldData) {
             cardPermission.setVisibility(View.GONE);
         } else {
             cardPermission.setVisibility(View.VISIBLE);
@@ -736,9 +825,18 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == REQ_TRACK) {
+            askingPerms = false;
             loadCallSims();
+            if (Tracking.isOn(this) && !(hasCallLogPermission() && hasPhonePermission())) {
+                // Tracking cannot work without these, so it does not pretend to.
+                Tracking.setOn(this, false);
+                AutoUploadService.cancelTracking(this);
+                explainTrackingPermission();
+            }
             refreshPermissionUi();
             refreshTrackUi(null);
+            simsLoaded = false;
+            reload();
             syncTracked();
             return;
         }
@@ -788,7 +886,7 @@ public class MainActivity extends Activity {
     }
 
     private void showRangeRow() {
-        rowRange.setVisibility(rangePos == RANGE_PICK ? View.VISIBLE : View.GONE);
+        rowRange.setVisibility(oldData && rangePos == RANGE_PICK ? View.VISIBLE : View.GONE);
     }
 
     /** @return {from inclusive, to exclusive} for the current selection. */
@@ -806,6 +904,11 @@ public class MainActivity extends Activity {
 
     /** Shows the older of yesterday and today when it has not been uploaded. */
     private void refreshPendingBanner() {
+        if (!oldData) {
+            // Tracking uploads by itself; a reminder here only confused people.
+            cardPending.setVisibility(View.GONE);
+            return;
+        }
         int pending = UploadState.pendingDaysAgo(this);
         if (pending < 0) {
             cardPending.setVisibility(View.GONE);
@@ -821,6 +924,10 @@ public class MainActivity extends Activity {
 
     private void reload() {
         if (!hasCallLogPermission()) {
+            if (!oldData) {
+                txtCount.setText(Tracking.isOn(this) ? "Allow call log access to see today's calls here." : "Turn on tracking to see today's calls here.");
+                txtBreakdown.setVisibility(View.GONE);
+            }
             return;
         }
         if (busy) {
@@ -1005,6 +1112,14 @@ public class MainActivity extends Activity {
                 confirmSignOut();
             }
         });
+        v.findViewById(R.id.btnOldData).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View b) {
+                if (profileDialog != null) {
+                    profileDialog.dismiss();
+                }
+                openOldData();
+            }
+        });
         v.findViewById(R.id.btnCheckUpdate).setOnClickListener(new View.OnClickListener() {
             public void onClick(View b) {
                 checkForUpdate(true);
@@ -1070,7 +1185,7 @@ public class MainActivity extends Activity {
         spinnerSim.setAdapter(a);
         spinnerSim.setSelection(0);
         // A single SIM phone has nothing to choose between.
-        boolean show = list.size() > 1;
+        boolean show = oldData && list.size() > 1;
         spinnerSim.setVisibility(show ? View.VISIBLE : View.GONE);
         lblSim.setVisibility(show ? View.VISIBLE : View.GONE);
     }
