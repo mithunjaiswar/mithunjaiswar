@@ -33,6 +33,9 @@ public class AutoUploadService extends JobService {
     private static final int JOB_TICK = 1;
     private static final int JOB_UPLOAD = 2;
     private static final int JOB_TRACK = 3;
+    /** Right after a call: once the recording is written, and once more a bit later. */
+    private static final int JOB_AFTER_CALL = 4;
+    private static final int JOB_AFTER_CALL_RETRY = 5;
     /** 24 hour clock, the phone's own timezone. */
     static final int HOUR = 20;
     private static final long TICK_SLACK_MS = 15L * 60L * 1000L;
@@ -98,6 +101,27 @@ public class AutoUploadService extends JobService {
         }
     }
 
+    public static void scheduleAfterCall(Context ctx) {
+        try {
+            JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+            if (js == null) {
+                return;
+            }
+            ComponentName me = new ComponentName(ctx, AutoUploadService.class);
+            js.schedule(new JobInfo.Builder(JOB_AFTER_CALL, me)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setMinimumLatency(15L * 1000L)
+                    .setBackoffCriteria(30L * 1000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build());
+            js.schedule(new JobInfo.Builder(JOB_AFTER_CALL_RETRY, me)
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setMinimumLatency(2L * 60L * 1000L)
+                    .build());
+        } catch (Throwable t) {
+            Log.w(TAG, "could not queue the after-call upload: " + t);
+        }
+    }
+
     public static void cancelTracking(Context ctx) {
         try {
             JobScheduler js = (JobScheduler) ctx.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -148,7 +172,8 @@ public class AutoUploadService extends JobService {
             tick();
             return false;
         }
-        if (params.getJobId() == JOB_TRACK) {
+        if (params.getJobId() == JOB_TRACK || params.getJobId() == JOB_AFTER_CALL
+                || params.getJobId() == JOB_AFTER_CALL_RETRY) {
             new Thread(new Runnable() {
                 public void run() {
                     try {
@@ -160,7 +185,7 @@ public class AutoUploadService extends JobService {
                     } catch (Throwable t) {
                         Log.w(TAG, "tracking sync failed", t);
                     }
-                    if (!Tracking.isOn(AutoUploadService.this)) {
+                    if (params.getJobId() == JOB_TRACK && !Tracking.isOn(AutoUploadService.this)) {
                         // Switched off: this was the last round for the old window.
                         cancelTracking(AutoUploadService.this);
                     }
