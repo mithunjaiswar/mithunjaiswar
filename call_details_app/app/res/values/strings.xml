@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Call Details Logs</string>
+    <string name="header_sub">Upload your daily call log</string>
+
+    <string name="perm_title">Permission needed</string>
+    <string name="perm_body">This app reads your call log and uploads it to your company server when you tap Upload.</string>
+    <string name="btn_grant">Grant permission</string>
+
+    <string name="filters_title">Which calls</string>
+    <string name="label_range">Date</string>
+    <string name="label_sim">SIM</string>
+
+    <string name="profile_title">Profile</string>
+    <string name="profile_body">These come from your account and go into every row.</string>
+    <string name="hint_name">Your name</string>
+    <string name="hint_id">Employee ID</string>
+    <string name="hint_number">e.g. +919876543210</string>
+    <string name="hint_name_ex">e.g. Raja Samal</string>
+    <string name="hint_id_ex">e.g. raja.samal</string>
+
+    <string name="preview_title">Preview</string>
+    <string name="preview_empty">—</string>
+
+    <string name="btn_export">Export CSV</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="label_my_number">My number</string>
+
+    <string name="btn_upload">Upload to server</string>
+    <string name="cloud_not_setup">Sign in again to upload.</string>
+    <string name="menu_profile">Profile</string>
+    <string name="menu_signout">Sign out</string>
+    <string name="profile_locked">Set by your admin. Ask them if any of this is wrong.</string>
+    <string name="profile_password_note">To change your password, please ask your admin.</string>
+    <string name="btn_open">Open in another app</string>
+    <string name="btn_done">Done</string>
+    <string name="export_done_title">CSV saved</string>
+    <string name="range_pick">Date range (last 7 days)</string>
+    <string name="label_from">From</string>
+    <string name="label_to">To</string>
+    <string name="channel_upload">Daily upload</string>
+    <string name="notif_pending_title">Call log upload pending</string>
+    <string name="notif_done_title">Call log uploaded</string>
+    <string name="sim_all">All SIMs</string>
+
+    <string name="login_sub">Sign in once to upload your call log</string>
+    <string name="login_footer">Access is controlled by your admin. If your email is not recognised, ask them to add it.</string>
+    <string name="label_server">Server address</string>
+    <string name="label_email">Email</string>
+    <string name="hint_server">https://yourproject.vercel.app</string>
+    <string name="hint_email">you@company.com</string>
+    <string name="label_password">Password</string>
+    <string name="hint_password">your password</string>
+    <string name="btn_sign_in">Sign in</string>
+    <string name="btn_signing_in">Signing in…</string>
+    <string name="btn_upload_server">Upload to server</string>
+
+</resources>

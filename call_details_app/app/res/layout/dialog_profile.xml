@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingLeft="22dp"
+        android:paddingTop="8dp"
+        android:paddingRight="22dp"
+        android:paddingBottom="4dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingBottom="10dp"
+            android:text="@string/profile_body"
+            android:textColor="@color/text_dim"
+            android:textSize="12sp" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/hint_name" android:textColor="@color/text_dim"
+            android:textSize="12sp" />
+        <TextView android:id="@+id/txtProfileName" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingTop="2dp"
+            android:paddingBottom="10dp" android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/hint_id" android:textColor="@color/text_dim"
+            android:textSize="12sp" />
+        <TextView android:id="@+id/txtProfileId" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingTop="2dp"
+            android:paddingBottom="10dp" android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/label_my_number" android:textColor="@color/text_dim"
+            android:textSize="12sp" />
+        <TextView android:id="@+id/txtProfileNumber" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingTop="2dp"
+            android:paddingBottom="10dp" android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="@string/label_email" android:textColor="@color/text_dim"
+            android:textSize="12sp" />
+        <TextView android:id="@+id/txtProfileEmail" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:paddingTop="2dp"
+            android:paddingBottom="12dp" android:textColor="@color/text"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/profile_locked"
+            android:textColor="@color/text_dim"
+            android:textSize="11sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:text="@string/profile_password_note"
+            android:textColor="@color/text"
+            android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>
