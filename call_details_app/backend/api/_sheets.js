@@ -146,27 +146,31 @@ export function toSheetRow(r) {
 // a new agent shows up on their own the moment their first call is appended.
 // Calls columns: A date, B datetime, C agent_id, D agent_name, I call_type,
 // K call_duration_sec.
+//
+// Whole-column references only (Calls!C:C, never Calls!C2:C): Sheets moves a
+// reference like C2:C down when rows are inserted above it, which left every
+// formula pointing at an empty range once the first batch went in.
 const SUMMARY = [
-  ['Agent ID', '=SORT(UNIQUE(FILTER(Calls!C2:C, Calls!C2:C<>"")))'],
-  ['Agent name', '=ARRAYFORMULA(IF(A2:A="",, IFERROR(VLOOKUP(A2:A, {Calls!C2:C, Calls!D2:D}, 2, FALSE), "")))'],
-  ['Total calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIF(Calls!C2:C, A2:A)))'],
-  ['Connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!I2:I, "connected")))'],
+  ['Agent ID', '=SORT(UNIQUE(FILTER(Calls!C:C, Calls!C:C<>"", Calls!C:C<>"agent_id")))'],
+  ['Agent name', '=ARRAYFORMULA(IF(A2:A="",, IFERROR(VLOOKUP(A2:A, Calls!C:D, 2, FALSE), "")))'],
+  ['Total calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIF(Calls!C:C, A2:A)))'],
+  ['Connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!I:I, "connected")))'],
   ['Hang-up (no talk time)', '=ARRAYFORMULA(IF(A2:A="",, C2:C - D2:D))'],
-  ['Not answered (dialled)', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!I2:I, "outgoing")))'],
-  ['Missed', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!I2:I, "missed")))'],
-  ['Rejected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!I2:I, "rejected")))'],
-  ['Incoming, no talk', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!I2:I, "incoming")))'],
+  ['Not answered (dialled)', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!I:I, "outgoing")))'],
+  ['Missed', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!I:I, "missed")))'],
+  ['Rejected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!I:I, "rejected")))'],
+  ['Incoming, no talk', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!I:I, "incoming")))'],
   ['Connect rate', '=ARRAYFORMULA(IF(A2:A="",, IFERROR(D2:D / C2:C, 0)))'],
-  ['Talk time', '=ARRAYFORMULA(IF(A2:A="",, SUMIF(Calls!C2:C, A2:A, Calls!K2:K) / 86400))'],
-  ['Today calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!A2:A, TODAY())))'],
-  ['Today connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!A2:A, TODAY(), Calls!I2:I, "connected")))'],
-  ['Last 7 days calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!A2:A, ">="&(TODAY()-6))))'],
-  ['Last 7 days connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C2:C, A2:A, Calls!A2:A, ">="&(TODAY()-6), Calls!I2:I, "connected")))'],
+  ['Talk time', '=ARRAYFORMULA(IF(A2:A="",, SUMIF(Calls!C:C, A2:A, Calls!K:K) / 86400))'],
+  ['Today calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!A:A, TODAY())))'],
+  ['Today connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!A:A, TODAY(), Calls!I:I, "connected")))'],
+  ['Last 7 days calls', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!A:A, ">="&(TODAY()-6))))'],
+  ['Last 7 days connected', '=ARRAYFORMULA(IF(A2:A="",, COUNTIFS(Calls!C:C, A2:A, Calls!A:A, ">="&(TODAY()-6), Calls!I:I, "connected")))'],
   // MAXIFS does not spread inside ARRAYFORMULA, so: newest first, take the first match.
-  ['Last call', '=ARRAYFORMULA(IF(A2:A="",, IFERROR(VLOOKUP(A2:A, SORT({Calls!C2:C, Calls!B2:B}, 2, FALSE), 2, FALSE), "")))'],
+  ['Last call', '=ARRAYFORMULA(IF(A2:A="",, IFERROR(VLOOKUP(A2:A, SORT(FILTER({Calls!C:C, Calls!B:B}, ISNUMBER(Calls!B:B)), 2, FALSE), 2, FALSE), "")))'],
 ];
 
-const DAILY = '=QUERY(Calls!A1:I, "select A, C, D, count(A) where A is not null group by A, C, D pivot I order by A desc format A \'yyyy-mm-dd\'", 1)';
+const DAILY = '=QUERY(Calls!A:I, "select A, C, D, count(A) where A is not null group by A, C, D pivot I order by A desc format A \'yyyy-mm-dd\'", 1)';
 
 // ---------------------------------------------------------------- create
 
@@ -213,6 +217,8 @@ export async function createSheet(title) {
 
   await google('POST', `${API}/${id}:batchUpdate`, {
     requests: [
+      // TODAY() in the formulas has to be India's day, not GMT's.
+      { updateSpreadsheetProperties: { properties: { timeZone: 'Asia/Kolkata' }, fields: 'timeZone' } },
       { updateSheetProperties: { properties: { sheetId: first, title: 'Agent Summary', gridProperties: { frozenRowCount: 1 } }, fields: 'title,gridProperties.frozenRowCount' } },
       { addSheet: { properties: { sheetId: DAILY_ID, title: 'Daily', index: 1, gridProperties: { frozenRowCount: 1 } } } },
       { addSheet: { properties: { sheetId: CALLS, title: 'Calls', index: 2, gridProperties: { frozenRowCount: 1, columnCount: n } } } },
