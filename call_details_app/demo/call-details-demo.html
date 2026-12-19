@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call Details app – live demo</title>
+<style>
+:root{--p:#0284C7;--pd:#0369A1;--pl:#E0F2FE;--bg:#F3F8FC;--st:#DCE8F2;--t:#0F172A;--d:#5B6B7C;--ok:#0E8A5F;--warn:#B45309;--page:#E9EEF4;}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--page);font-family:Roboto,'Segoe UI',Inter,Arial,sans-serif;color:var(--t)}
+header.top{display:flex;justify-content:space-between;align-items:center;padding:18px 32px;background:#14213D;color:#F6F5F1}
+header.top h1{font-size:22px;margin:0}
+header.top span{font-size:13px;opacity:.75}
+header.top button{background:transparent;color:#F6F5F1;border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:8px 14px;cursor:pointer;font-size:14px}
+main{display:flex;gap:36px;padding:28px 32px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+
+/* steps */
+.steps{display:flex;gap:10px;justify-content:center;padding:18px 32px 0;flex-wrap:wrap}
+.stp{background:#fff;border:1px solid var(--st);border-radius:999px;padding:8px 16px;font-size:14px;color:var(--d)}
+.stp.on{background:var(--p);border-color:var(--p);color:#fff;font-weight:600}
+.stp.done{background:#D1FAE5;border-color:#A7F3D0;color:#065F46}
+
+/* phone */
+.phoneCol{display:flex;flex-direction:column;align-items:center;gap:14px}
+.phone{width:380px;height:780px;border-radius:46px;background:#111;padding:12px;box-shadow:0 24px 60px rgba(15,23,42,.28);flex:none}
+.scr{width:100%;height:100%;border-radius:36px;overflow:hidden;background:var(--bg);position:relative}
+.status{height:30px;display:flex;justify-content:space-between;padding:8px 24px 0;font-size:12px;font-weight:600}
+.view{position:absolute;top:30px;left:0;right:0;bottom:0;overflow-y:auto;display:none}
+.view.show{display:block}
+.head{background:linear-gradient(135deg,#0284C7,#0EA5E9);color:#fff;padding:14px 18px 18px;display:flex;justify-content:space-between;align-items:center}
+.head h2{font-size:19px;margin:0}.head p{margin:2px 0 0;font-size:12px;opacity:.9}
+.av{width:36px;height:36px;border-radius:18px;background:rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;font-weight:700}
+.card{background:#fff;border:1px solid var(--st);border-radius:16px;margin:12px;padding:14px}
+.card h3{font-size:15px;margin:0}
+.row{display:flex;justify-content:space-between;align-items:center}
+.note{font-size:12px;color:var(--d);margin:8px 0 12px;line-height:1.4}
+label.l{display:block;font-size:11px;color:var(--d);margin:6px 0 4px}
+input,select{width:100%;border:1px solid var(--st);border-radius:10px;padding:11px 12px;font-size:15px;background:#fff;color:var(--t);font-family:inherit}
+input:focus,select:focus{outline:2px solid var(--pl);border-color:var(--p)}
+.btn{display:block;width:100%;border:0;background:var(--p);color:#fff;border-radius:12px;padding:12px;font-weight:600;font-size:15px;cursor:pointer;font-family:inherit;margin-top:10px}
+.btn:hover{background:var(--pd)}
+.btn.ghost{background:#fff;color:var(--pd);border:1px solid var(--st)}
+.btn.ghost:hover{background:var(--pl)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.sw{width:46px;height:26px;border-radius:13px;background:#CBD5E1;position:relative;cursor:pointer;border:0;flex:none;transition:background .2s}
+.sw:after{content:'';position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:10px;background:#fff;transition:left .2s}
+.sw.on{background:var(--p)}.sw.on:after{left:23px}
+.tiles{display:flex;gap:8px;margin-top:8px}
+.tile{flex:1;background:var(--pl);border-radius:12px;padding:10px 4px;text-align:center}
+.tile b{display:block;font-size:22px;color:var(--pd)}.tile span{font-size:11px;color:var(--d)}
+.login{padding:36px 24px}
+.logo{width:64px;height:64px;border-radius:18px;background:linear-gradient(135deg,#0284C7,#0EA5E9);display:flex;align-items:center;justify-content:center;color:#fff;font-size:30px}
+.login h2{font-size:24px;margin:26px 0 4px}.login p.sub{color:var(--d);font-size:13px;margin:0 0 22px}
+.err{color:#B91C1C;font-size:13px;min-height:18px;margin-top:8px}
+
+/* calling */
+.calling{background:linear-gradient(180deg,#0F172A,#1E3A5F);color:#fff;height:100%;display:flex;flex-direction:column;align-items:center;padding:70px 24px 40px;text-align:center}
+.calling .who{font-size:28px;font-weight:600;margin:24px 0 6px}
+.calling .st{font-size:15px;opacity:.8}
+.calling .timer{font-size:20px;margin-top:10px;font-variant-numeric:tabular-nums}
+.bigav{width:96px;height:96px;border-radius:48px;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:40px}
+.callBtns{margin-top:auto;width:100%;display:flex;flex-direction:column;gap:10px}
+.cb{border:0;border-radius:14px;padding:14px;font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}
+.cb.green{background:#16A34A;color:#fff}.cb.grey{background:rgba(255,255,255,.15);color:#fff}.cb.red{background:#DC2626;color:#fff}
+.simtag{font-size:12px;opacity:.7;margin-top:4px}
+
+/* dialog */
+.dim{position:absolute;inset:0;background:rgba(15,23,42,.55);display:none;align-items:flex-start;justify-content:center;padding-top:70px;z-index:5}
+.dim.show{display:flex}
+.dlg{background:#fff;border-radius:20px;padding:20px;width:330px;max-height:640px;overflow-y:auto;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.dlg h3{margin:0 0 4px;font-size:18px}
+.opt{display:flex;align-items:center;gap:12px;padding:9px 4px;font-size:15px;cursor:pointer;border-radius:8px}
+.opt:hover{background:#F1F5F9}
+.opt input{width:20px;height:20px;margin:0;accent-color:var(--p);flex:none}
+.extra{margin:2px 0 6px 36px;display:none}
+.extra.show{display:block}
+.dlgBtns{display:flex;justify-content:flex-end;gap:16px;margin-top:12px}
+.tbtn{background:none;border:0;color:var(--p);font-weight:700;font-size:14px;letter-spacing:.5px;cursor:pointer;padding:8px}
+.inList label{display:flex;gap:10px;align-items:center;padding:10px 4px;border-bottom:1px solid #F1F5F9;font-size:14px;cursor:pointer}
+.inList input{width:18px;height:18px;accent-color:var(--p)}
+
+.toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);background:#1F2937;color:#fff;padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;width:max-content;max-width:320px;text-align:center;z-index:9}
+.toast.show{opacity:1}
+
+.outside{width:380px;background:#fff;border:1px dashed #94A3B8;border-radius:14px;padding:12px 14px;font-size:13px;color:var(--d)}
+.outside b{color:var(--t)}
+.outside button{margin-top:8px;width:100%;background:#F1F5F9;border:1px solid #CBD5E1;border-radius:10px;padding:10px;cursor:pointer;font-size:14px;font-family:inherit}
+
+/* manager */
+.mgr{flex:1;min-width:520px;max-width:860px}
+.panel{background:#fff;border:1px solid var(--st);border-radius:18px;padding:22px;margin-bottom:18px}
+.panel h2{margin:0 0 4px;font-size:20px}
+.panel .sub{color:var(--d);font-size:13px;margin:0 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.kpi{background:#F8FAFC;border:1px solid var(--st);border-radius:12px;padding:12px}
+.kpi b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12px;color:var(--d)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--d);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--st);white-space:nowrap}
+td{padding:9px 6px;border-bottom:1px solid #F1F5F9;vertical-align:top}
+tr.new td{animation:flash 1.6s ease-out}
+@keyframes flash{from{background:#FEF3C7}to{background:transparent}}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.p-pay{background:#DCFCE7;color:#166534}.p-own{background:#DBEAFE;color:#1E40AF}.p-dto{background:#EDE9FE;color:#5B21B6}
+.p-part{background:#FEF3C7;color:#92400E}.p-wrong{background:#FEE2E2;color:#991B1B}.p-none{background:#F1F5F9;color:#475569}
+.up{font-size:12px;color:var(--d)}.up.ok{color:var(--ok)}
+.empty{color:var(--d);text-align:center;padding:24px}
+.tools{display:flex;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.tools button{background:var(--p);color:#fff;border:0;border-radius:10px;padding:9px 14px;cursor:pointer;font-size:13px;font-family:inherit}
+.log{font-size:13px;color:var(--d);max-height:150px;overflow-y:auto;margin:0;padding-left:18px}
+.log li{margin-bottom:4px}
+.log li.bad{color:var(--warn)}
+@media (max-width:980px){.mgr{min-width:0;width:100%}.kpis{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div><h1>Call Details app · live demo</h1><span>Click through it like an agent. Sample data only, nothing is sent anywhere.</span></div>
+  <button type="button" id="reset">Restart demo</button>
+</header>
+
+<div class="steps" id="steps">
+  <div class="stp" data-s="1">1 · Sign in</div>
+  <div class="stp" data-s="2">2 · Tracking on</div>
+  <div class="stp" data-s="3">3 · Call from the app</div>
+  <div class="stp" data-s="4">4 · Pick the disposition</div>
+  <div class="stp" data-s="5">5 · Manager sees it</div>
+</div>
+
+<main>
+  <div class="phoneCol">
+    <div class="phone"><div class="scr" id="scr">
+      <div class="status"><span id="clock">10:30</span><span>●●● 4G</span></div>
+
+      <!-- login -->
+      <div class="view show" id="vLogin"><div class="login">
+        <div class="logo">✆</div>
+        <h2>Call Details Logs</h2>
+        <p class="sub">Sign in once to upload your call log</p>
+        <label class="l" for="lPhone">Mobile number</label>
+        <input id="lPhone" inputmode="numeric" value="98765 43210">
+        <label class="l" for="lPin">PIN</label>
+        <input id="lPin" type="password" inputmode="numeric" maxlength="4" value="1234">
+        <button class="btn" type="button" id="btnSignIn">Sign in</button>
+        <div class="err" id="lErr"></div>
+        <p class="note" style="margin-top:14px">Demo PIN is 1234. In the real app the admin gives each agent a PIN; 5 wrong tries lock it for 15 minutes.</p>
+      </div></div>
+
+      <!-- home -->
+      <div class="view" id="vHome">
+        <div class="head"><div><h2>Call Details Logs</h2><p>Upload your daily call log</p></div><div class="av">A</div></div>
+        <div class="card">
+          <div class="row"><h3>Automatic tracking</h3><button class="sw" type="button" id="sw" aria-label="Tracking"></button></div>
+          <div class="note" id="trackNote">Off. Nothing is sent.</div>
+          <input id="dial" inputmode="tel" placeholder="Number to call">
+          <label class="l" for="sim">Work SIM (calls go from this SIM)</label>
+          <select id="sim"><option>SIM 1 · Jio</option><option>SIM 2 · Airtel</option></select>
+          <button class="btn" type="button" id="btnCall">Call</button>
+          <button class="btn ghost" type="button" id="btnIn">Track a driver's incoming call</button>
+        </div>
+        <div class="card"><h3>Today</h3>
+          <div class="tiles"><div class="tile"><b id="tA">0</b><span>Attempts</span></div><div class="tile"><b id="tC">0</b><span>Connected</span></div><div class="tile"><b id="tR">0</b><span>Recordings</span></div></div>
+        </div>
+      </div>
+
+      <!-- calling -->
+      <div class="view" id="vCall"><div class="calling">
+        <div class="bigav">👤</div>
+        <div class="who" id="cWho">—</div>
+        <div class="st" id="cSt">Calling…</div>
+        <div class="simtag" id="cSim"></div>
+        <div class="timer" id="cTimer"></div>
+        <div class="callBtns" id="cBtns"></div>
+      </div></div>
+
+      <!-- disposition -->
+      <div class="dim" id="dDispo"><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+        <h3 id="dTitle">How did the call go?</h3>
+        <div class="note" id="dInfo" style="margin:0 0 8px"></div>
+        <div id="dOpts"></div>
+        <div class="err" id="dErr"></div>
+        <div class="dlgBtns"><button class="tbtn" type="button" id="dSave">SAVE</button></div>
+      </div></div>
+
+      <!-- incoming picker -->
+      <div class="dim" id="dIn"><div class="dlg" role="dialog" aria-modal="true">
+        <h3>Which incoming calls were drivers?</h3>
+        <div class="note" style="margin:0 0 6px">Today's answered incoming calls on the work SIM</div>
+        <div class="inList" id="inList"></div>
+        <div class="dlgBtns"><button class="tbtn" type="button" id="inCancel" style="color:var(--d)">CANCEL</button><button class="tbtn" type="button" id="inSave">SAVE</button></div>
+      </div></div>
+
+      <div class="toast" id="toast"></div>
+    </div></div>
+
+    <div class="outside">
+      <b>Privacy check:</b> calls from the phone's own dialer are never sent, even with tracking on.
+      <button type="button" id="btnPersonal">Make a personal call from the phone's dialer</button>
+    </div>
+  </div>
+
+  <section class="mgr">
+    <div class="panel">
+      <h2>Manager view</h2>
+      <p class="sub">What reaches the server and the admin page as the agent works</p>
+      <div class="kpis">
+        <div class="kpi"><b id="kA">0</b><span>Attempts</span></div>
+        <div class="kpi"><b id="kC">0</b><span>Connected</span></div>
+        <div class="kpi"><b id="kP">0</b><span>Will pay</span></div>
+        <div class="kpi"><b id="kAmt">₹0</b><span>Partial paid</span></div>
+        <div class="kpi"><b id="kW">0</b><span>Wrong numbers</span></div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="tools"><div><h2 style="margin:0">Calls and dispositions</h2></div><button type="button" id="csv">Download CSV</button></div>
+      <table>
+        <thead><tr><th>Time</th><th>Agent</th><th>Driver</th><th>Type</th><th>Talk</th><th>Disposition</th><th>Details</th><th>Upload</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="8" class="empty">No calls yet. Sign in on the phone and make a call.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h2 style="font-size:16px">What happened</h2>
+      <ul class="log" id="log"><li>Demo started.</li></ul>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  var OPTS = [
+    { code: 'will_pay', label: 'He will pay', cls: 'p-pay', extra: 'date' },
+    { code: 'own_now', label: 'Interested in Own Now', cls: 'p-own' },
+    { code: 'dto', label: 'Interested in DTO', cls: 'p-dto' },
+    { code: 'partial', label: 'Partial Payment', cls: 'p-part', extra: 'amount' },
+    { code: 'wrong_number', label: 'Wrong number', cls: 'p-wrong', extra: 'right' }
+  ];
+  var INCOMING = [
+    { n: '91234 56780', name: 'Driver (call back)', t: '09:48 AM', s: 95 },
+    { n: '99880 11223', name: 'Mom', t: '09:55 AM', s: 240 },
+    { n: '90000 45678', name: '', t: '10:12 AM', s: 62 }
+  ];
+  var S;
+  function fresh() { return { signed: false, on: false, calls: [], pending: null, chosen: {}, mins: 30 }; }
+  var $ = function (id) { return document.getElementById(id); };
+  var timerId = null, sec = 0;
+
+  function now() {
+    S.mins += 3;
+    var h = 10 + Math.floor(S.mins / 60), m = S.mins % 60;
+    var t = (h > 12 ? h - 12 : h) + ':' + ('0' + m).slice(-2) + (h >= 12 ? ' PM' : ' AM');
+    $('clock').textContent = (h > 12 ? h - 12 : h) + ':' + ('0' + m).slice(-2);
+    return t;
+  }
+  function hms(s) { return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function toast(msg) { var t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 2400); }
+  function log(msg, bad) { var li = document.createElement('li'); li.textContent = msg; if (bad) li.className = 'bad'; $('log').insertBefore(li, $('log').firstChild); }
+  function show(v) { ['vLogin', 'vHome', 'vCall'].forEach(function (id) { $(id).classList.toggle('show', id === v); }); }
+  function step(n) {
+    var all = document.querySelectorAll('.stp');
+    for (var i = 0; i < all.length; i++) {
+      var s = +all[i].getAttribute('data-s');
+      all[i].className = 'stp' + (s < n ? ' done' : s === n ? ' on' : '');
+    }
+  }
+
+  // ---------------- sign in
+  $('btnSignIn').onclick = function () {
+    var phone = $('lPhone').value.replace(/\D/g, '');
+    if (phone.length < 10) { $('lErr').textContent = 'Enter your 10 digit mobile number.'; return; }
+    if ($('lPin').value !== '1234') { $('lErr').textContent = 'Wrong PIN. 4 tries left.'; return; }
+    $('lErr').textContent = '';
+    S.signed = true; show('vHome'); step(2);
+    log('Agent signed in with mobile number and PIN.');
+  };
+
+  // ---------------- tracking switch
+  function paintSwitch() {
+    $('sw').classList.toggle('on', S.on);
+    $('trackNote').textContent = S.on
+      ? "On. Calls you make with the Call button below are uploaded automatically, with their recording. Calls from the phone's own dialer stay private."
+      : 'Off. Nothing is sent.';
+  }
+  $('sw').onclick = function () {
+    S.on = !S.on; paintSwitch();
+    log('Tracking switched ' + (S.on ? 'ON.' : 'OFF.'));
+    if (S.on) { step(3); toast('Tracking on'); if (!$('dial').value) $('dial').value = '98765 11122'; }
+  };
+
+  // ---------------- call
+  $('btnCall').onclick = function () {
+    if (S.pending) { openDispo(S.pending); toast('First tell how the last call went'); return; }
+    var n = $('dial').value.trim();
+    if (n.replace(/\D/g, '').length < 10) { toast('Enter a number to call.'); return; }
+    startCall(n);
+  };
+  function startCall(n) {
+    show('vCall'); sec = 0;
+    $('cWho').textContent = n; $('cSt').textContent = 'Calling…'; $('cSim').textContent = 'from ' + $('sim').value;
+    $('cTimer').textContent = '';
+    $('cBtns').innerHTML = '';
+    addBtn('Driver answered', 'green', function () { answered(n); });
+    addBtn('No answer', 'grey', function () { endCall(n, 0); });
+  }
+  function addBtn(text, cls, fn) {
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'cb ' + cls; b.textContent = text; b.onclick = fn; $('cBtns').appendChild(b);
+  }
+  function answered(n) {
+    $('cSt').textContent = 'On call'; sec = 0; $('cTimer').textContent = '00:00';
+    clearInterval(timerId);
+    timerId = setInterval(function () { sec += 7; $('cTimer').textContent = hms(sec); }, 250);
+    $('cBtns').innerHTML = '';
+    addBtn('End call', 'red', function () { clearInterval(timerId); endCall(n, Math.max(sec, 21)); });
+  }
+  function endCall(n, talk) {
+    clearInterval(timerId);
+    var call = { id: Date.now(), time: now(), number: n, type: 'Outgoing', talk: talk, tracked: S.on, sim: $('sim').value, dispo: null, up: 'pending' };
+    show('vHome');
+    if (!S.on) {
+      log('Call to ' + n + ' ended. Tracking was off, so nothing was sent.', true);
+      toast('Tracking is off: this call is not sent');
+      return;
+    }
+    S.calls.push(call);
+    if (talk > 0) {
+      S.pending = call;
+      log('Connected call to ' + n + ' ended (' + hms(talk) + '). App asks for the disposition.');
+      step(4);
+      setTimeout(function () { openDispo(call); }, 350);
+    } else {
+      log('Call to ' + n + ' not answered. Counted as an attempt (hang-up), no disposition needed.');
+      upload(call);
+    }
+    render();
+  }
+
+  // ---------------- disposition
+  function openDispo(call) {
+    $('dInfo').textContent = call.number + '  ·  ' + call.time + '  ·  00:' + hms(call.talk);
+    $('dErr').textContent = '';
+    var min = new Date(); var iso = min.toISOString().slice(0, 10);
+    var h = '';
+    OPTS.forEach(function (o, i) {
+      h += '<label class="opt"><input type="radio" name="dp" value="' + i + '"> ' + o.label + '</label>';
+      if (o.extra === 'date') h += '<div class="extra" data-x="date"><label class="l">Date he will pay</label><input type="date" id="xDate" min="' + iso + '"></div>';
+      if (o.extra === 'amount') h += '<div class="extra" data-x="amount"><label class="l">Amount paid (₹)</label><input id="xAmt" inputmode="decimal" placeholder="e.g. 2000"></div>';
+      if (o.extra === 'right') h += '<div class="extra" data-x="right"><label class="l">Right number (optional)</label><input id="xRight" inputmode="tel" placeholder="10 digit number"></div>';
+    });
+    $('dOpts').innerHTML = h;
+    var radios = $('dOpts').querySelectorAll('input[name=dp]');
+    for (var i = 0; i < radios.length; i++) radios[i].onchange = function () {
+      var o = OPTS[+this.value], xs = $('dOpts').querySelectorAll('.extra');
+      for (var j = 0; j < xs.length; j++) xs[j].classList.toggle('show', xs[j].getAttribute('data-x') === o.extra);
+      $('dErr').textContent = '';
+    };
+    $('dDispo').classList.add('show');
+  }
+  $('dSave').onclick = function () {
+    var c = $('dOpts').querySelector('input[name=dp]:checked');
+    if (!c) { $('dErr').textContent = 'Pick what happened on the call.'; return; }
+    var o = OPTS[+c.value], d = { code: o.code, label: o.label, cls: o.cls, detail: '' };
+    if (o.extra === 'date') {
+      var v = $('xDate').value; if (!v) { $('dErr').textContent = 'Pick the date he will pay.'; return; }
+      var dt = new Date(v + 'T00:00:00'); d.detail = 'Pays on ' + dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }); d.date = v;
+    }
+    if (o.extra === 'amount') {
+      var a = parseFloat($('xAmt').value); if (!(a > 0)) { $('dErr').textContent = 'Enter how much he paid.'; return; }
+      d.amount = a; d.detail = 'Paid ₹' + a.toLocaleString('en-IN');
+    }
+    if (o.extra === 'right') {
+      var r = $('xRight').value.replace(/[^0-9+]/g, ''); d.right = r; d.detail = r ? 'Right no. ' + r : 'No right number given';
+    }
+    var call = S.pending; call.dispo = d; S.pending = null;
+    $('dDispo').classList.remove('show');
+    toast('Saved: ' + o.label);
+    log('Disposition saved: ' + o.label + (d.detail ? ' (' + d.detail + ')' : '') + '.');
+    upload(call); render(call.id); step(5);
+    $('dial').value = '';
+  };
+
+  function upload(call) {
+    call.up = 'pending'; render();
+    setTimeout(function () { call.up = call.talk > 0 ? 'both' : 'row'; render(); log('Uploaded call to ' + call.number + (call.talk > 0 ? ' with its recording.' : '.')); }, 1200);
+  }
+
+  // ---------------- incoming
+  $('btnIn').onclick = function () {
+    var h = '';
+    INCOMING.forEach(function (c, i) {
+      h += '<label><input type="checkbox" value="' + i + '"' + (S.chosen[i] ? ' checked' : '') + '> ' + esc((c.name ? c.name + ' · ' : '') + c.n) + ' · ' + c.t + ' · 00:' + hms(c.s) + '</label>';
+    });
+    $('inList').innerHTML = h; $('dIn').classList.add('show');
+  };
+  $('inCancel').onclick = function () { $('dIn').classList.remove('show'); };
+  $('inSave').onclick = function () {
+    var boxes = $('inList').querySelectorAll('input'), added = 0;
+    for (var i = 0; i < boxes.length; i++) {
+      var k = +boxes[i].value;
+      if (boxes[i].checked && !S.chosen[k]) {
+        S.chosen[k] = true; added++;
+        var c = INCOMING[k];
+        var call = { id: Date.now() + k, time: c.t, number: c.n, type: 'Incoming', talk: c.s, tracked: true, sim: $('sim').value, dispo: null, up: 'pending' };
+        S.calls.push(call); upload(call);
+        log('Agent picked incoming call from ' + c.n + ' to send.');
+      }
+    }
+    $('dIn').classList.remove('show');
+    toast(added + ' incoming call(s) will be sent'); render();
+  };
+
+  // ---------------- personal call
+  $('btnPersonal').onclick = function () {
+    if (!S.signed) { toast('Sign in first'); return; }
+    now();
+    log('Personal call from the phone\u2019s own dialer: not sent' + (S.on ? ', even though tracking is on.' : '.'), true);
+    toast('Personal call: stays on the phone');
+  };
+
+  // ---------------- render
+  function render(newId) {
+    var out = S.calls.filter(function (c) { return c.type === 'Outgoing'; });
+    var att = out.length, con = out.filter(function (c) { return c.talk > 0; }).length;
+    var rec = S.calls.filter(function (c) { return c.up === 'both'; }).length;
+    $('tA').textContent = att; $('tC').textContent = con; $('tR').textContent = rec;
+    $('kA').textContent = att; $('kC').textContent = con;
+    $('kP').textContent = S.calls.filter(function (c) { return c.dispo && c.dispo.code === 'will_pay'; }).length;
+    $('kW').textContent = S.calls.filter(function (c) { return c.dispo && c.dispo.code === 'wrong_number'; }).length;
+    var amt = S.calls.reduce(function (s, c) { return s + (c.dispo && c.dispo.amount ? c.dispo.amount : 0); }, 0);
+    $('kAmt').textContent = '₹' + amt.toLocaleString('en-IN');
+    if (!S.calls.length) { $('rows').innerHTML = '<tr><td colspan="8" class="empty">No calls yet. Sign in on the phone and make a call.</td></tr>'; return; }
+    var h = '';
+    S.calls.slice().reverse().forEach(function (c) {
+      var dp = c.dispo ? '<span class="pill ' + c.dispo.cls + '">' + esc(c.dispo.label) + '</span>'
+        : c.talk === 0 ? '<span class="pill p-none">Hang-up</span>'
+        : c.type === 'Incoming' ? '<span class="pill p-none">Incoming</span>'
+        : '<span class="pill p-none">Waiting…</span>';
+      var up = c.up === 'both' ? '<span class="up ok">✓ Call + recording</span>' : c.up === 'row' ? '<span class="up ok">✓ Call</span>' : '<span class="up">Uploading…</span>';
+      h += '<tr' + (c.id === newId ? ' class="new"' : '') + '><td>' + esc(c.time) + '</td><td>Agent A</td><td>' + esc(c.number) + '</td><td>' + c.type + '</td><td>' + (c.talk ? hms(c.talk) : '—') + '</td><td>' + dp + '</td><td>' + esc(c.dispo ? c.dispo.detail : '') + '</td><td>' + up + '</td></tr>';
+    });
+    $('rows').innerHTML = h;
+  }
+
+  $('csv').onclick = function () {
+    var head = ['time', 'agent', 'phone_number', 'call_type', 'talk_time', 'disposition', 'promise_date', 'paid_amount', 'right_number'];
+    var lines = [head.join(',')];
+    S.calls.forEach(function (c) {
+      var d = c.dispo || {};
+      lines.push([c.time, 'Agent A', c.number, c.type, c.talk ? hms(c.talk) : '', d.label || (c.talk ? '' : 'Hang-up'), d.date || '', d.amount || '', d.right || '']
+        .map(function (v) { v = String(v); return /[",]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','));
+    });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/csv' }));
+    a.download = 'demo_calls_dispositions.csv'; document.body.appendChild(a); a.click(); a.remove();
+    log('Manager downloaded the calls + dispositions CSV.');
+  };
+
+  function reset() {
+    S = fresh(); clearInterval(timerId);
+    $('dDispo').classList.remove('show'); $('dIn').classList.remove('show');
+    $('lErr').textContent = ''; $('lPin').value = '1234'; $('dial').value = '';
+    $('clock').textContent = '10:30'; $('log').innerHTML = '<li>Demo started.</li>';
+    paintSwitch(); render(); show('vLogin'); step(1);
+  }
+  $('reset').onclick = reset;
+  reset();
+})();
+</script>
+</body>
+</html>
