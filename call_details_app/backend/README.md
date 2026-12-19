@@ -144,3 +144,35 @@ tracked call and uploads it straight to Drive.
 
 Until this is set, calls still sync and the app shows "Recording storage is not
 set up yet".
+
+## v5: profile, 7-day view, in-app updates, Google Sheet
+
+**`GET /api/me`** (device token) — the agent's details and what the server has
+from them: last upload time, today's and the last 7 days' calls. The app's
+profile and header read it after every upload.
+
+**In-app updates.** `public/app/version.json` names the newest APK and its
+SHA-256. The app checks it on open (every 4 hours at most, or "Check for
+update" in the profile), downloads the APK, verifies the hash and opens
+Android's installer. To release:
+
+```bash
+# bump versionCode/versionName in app/AndroidManifest.xml, then
+ANDROID_HOME=... KEYSTORE=release.p12 KEY_ALIAS=calldetails KS_PASS=... \
+  build/release.sh "One line on what changed"
+cd backend && npx vercel --prod
+```
+
+The release key (`release.p12`) and its password are **not** in git. Lose them
+and no phone can be updated again without uninstalling, so keep the backup safe.
+v5.0 is the first build signed with it: phones on v4.x uninstall once and
+install v5.0 from the download page; after that every update arrives in the app.
+
+**Google Sheet.** Admin page → *Create the sheet*. It is made in the recordings
+Drive folder with the same Google connection, so the **Google Sheets API** must
+be enabled in that Google Cloud project. Tabs: *Agent Summary* (per Agent ID
+totals, connected, hang-up, today, 7 days — formulas, always current), *Daily*,
+and *Calls* (one row per call, appended by the backend; do not edit or sort it
+by hand). Every upload copies new calls (at most once per 15 s); *Sync now*
+forces it. `calls.sheet_synced_at` tracks what is copied, so nothing is lost if
+Google is down. Hang-up = every call with no talk time.

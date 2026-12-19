@@ -1,6 +1,7 @@
 import {
   sql, json, readJson, authenticate, methodNotAllowed, ensureSchema,
 } from './_lib.js';
+import { syncSheet } from './_sheets.js';
 
 const MAX_ROWS = 1000;
 const TYPES = new Set(['connected', 'incoming', 'outgoing', 'missed', 'rejected']);
@@ -81,6 +82,16 @@ async function post(req, res, user) {
     } catch (e) {
       console.error('row failed', e);
       if (errors.length < 10) errors.push({ index: -1, problem: 'insert failed' });
+    }
+  }
+
+  // Copy new calls to the Google Sheet. Never allowed to fail the upload: the
+  // rows are already saved, and anything not copied now goes on the next sync.
+  if (accepted) {
+    try {
+      await syncSheet({ budgetMs: 6000 });
+    } catch (e) {
+      console.error('sheet sync skipped', e);
     }
   }
 

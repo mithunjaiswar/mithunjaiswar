@@ -60,13 +60,30 @@
     <string name="label_pin">PIN</string>
     <string name="hint_pin">4 digit PIN</string>
 
-    <string name="dial_title">Call &amp; track</string>
+    <string name="dial_title">Automatic tracking</string>
     <string name="track_label">Tracking</string>
-    <string name="track_off_note">Tracking is off. No calls or recordings are sent.</string>
-    <string name="track_on_note">Tracking is on. Only calls you make with the Call button below are sent, with their recording. Calls from the phone\'s own dialer stay private.</string>
+    <string name="track_off_note">Off. Nothing is sent.</string>
+    <string name="track_on_note">On. Calls you make with the Call button below are uploaded automatically, with their recording. Calls from the phone\'s own dialer stay private.</string>
     <string name="hint_dial">Number to call</string>
     <string name="label_call_from">Work SIM (calls go from this SIM)</string>
     <string name="btn_call">Call</string>
     <string name="btn_track_incoming">Track a driver\'s incoming call</string>
 
+
+    <!-- v5 -->
+    <string name="btn_week">View last 7 days</string>
+    <string name="week_title">Last 7 days</string>
+    <string name="week_note">From this phone\'s call log, all SIMs. Hang-up = calls with no talk time (not answered, missed, rejected).</string>
+    <string name="back">Back</string>
+    <string name="profile_latest">Latest upload</string>
+    <string name="btn_update">Update</string>
+    <string name="btn_check_update">Check for update</string>
+    <string name="update_title">Update the app</string>
+    <string name="update_allow">To install updates, allow this app to install apps. Turn on \"Allow from this source\", then come back and tap Update again.</string>
+
+    <string name="btn_old_data">Upload old data / Export CSV</string>
+    <string name="old_title">Upload old data</string>
+    <string name="old_sub">Calls from before tracking was on</string>
+    <string name="today_title">Today</string>
+    <string name="track_needs_perm">Tracking needs the Call log and Phone permissions. Allow them to turn it on.</string>
 </resources>

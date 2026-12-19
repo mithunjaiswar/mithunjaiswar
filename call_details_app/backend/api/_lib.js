@@ -164,14 +164,17 @@ export function ensureSchema() {
         select (select count(*)::int from information_schema.columns
                  where table_name = 'users' and column_name in ('pin_hash', 'failed_logins', 'locked_until'))
              + (select count(*)::int from information_schema.columns
-                 where table_name = 'calls' and column_name = 'tracked')
+                 where table_name = 'calls' and column_name in ('tracked', 'sheet_synced_at'))
              + (select count(*)::int from information_schema.tables
                  where table_name in ('recordings', 'app_settings')) as n`;
-      if (have[0] && have[0].n === 6) return;
+      if (have[0] && have[0].n === 7) return;
       await sql.raw('alter table users add column if not exists pin_hash text');
       await sql.raw('alter table users add column if not exists failed_logins integer not null default 0');
       await sql.raw('alter table users add column if not exists locked_until timestamptz');
       await sql.raw('alter table calls add column if not exists tracked boolean not null default false');
+      // Google Sheet mirror: null until the row has been appended to the sheet.
+      await sql.raw('alter table calls add column if not exists sheet_synced_at timestamptz');
+      await sql.raw('create index if not exists calls_sheet_pending_idx on calls (id) where sheet_synced_at is null');
       await sql.raw(`create table if not exists recordings (
           id            bigserial primary key,
           user_id       integer     not null references users (id) on delete cascade,

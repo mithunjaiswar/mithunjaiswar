@@ -1,0 +1,9 @@
+{
+  "version_code": 8,
+  "version_name": "5.2",
+  "apk_url": "/call-details-logs-v5.2.apk",
+  "sha256": "d7ffcb422579b8affcf73bea500fde7d082c7ac7a2f144459ddb6adcdd1a8f9b",
+  "size": 125689,
+  "notes": "Only calls made with the app's Call button are sent. Pick a driver's incoming calls to add them. Work SIM is remembered.",
+  "published_at": "2026-12-19T05:51:59.321Z"
+}

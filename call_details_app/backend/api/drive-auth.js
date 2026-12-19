@@ -13,7 +13,7 @@ function page(res, status, title, body) {
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.status(status).send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><body style="font:15px system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#1d2327">
-<h2 style="color:#00695C">${esc(title)}</h2><p>${body}</p><p><a href="/admin">Back to admin</a></p></body>`);
+<h2 style="color:#0284C7">${esc(title)}</h2><p>${body}</p><p><a href="/admin">Back to admin</a></p></body>`);
 }
 
 export default async function handler(req, res) {

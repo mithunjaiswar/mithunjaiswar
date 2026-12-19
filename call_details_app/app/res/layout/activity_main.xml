@@ -9,13 +9,26 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary"
+        android:background="@drawable/header_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingLeft="20dp"
         android:paddingTop="16dp"
         android:paddingRight="16dp"
         android:paddingBottom="16dp">
+
+        <!-- shown only on the "Upload old data" screen -->
+        <TextView
+            android:id="@+id/btnBack"
+            android:layout_width="40dp"
+            android:layout_height="44dp"
+            android:layout_marginLeft="-8dp"
+            android:contentDescription="@string/back"
+            android:gravity="center"
+            android:text="←"
+            android:textColor="@color/white"
+            android:textSize="22sp"
+            android:visibility="gone" />
 
         <LinearLayout
             android:layout_width="0dp"
@@ -24,6 +37,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/txtTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/app_name"
@@ -32,21 +46,26 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/txtHeaderSub"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:alpha="0.85"
+                android:alpha="0.9"
                 android:text="@string/header_sub"
                 android:textColor="@color/white"
                 android:textSize="13sp" />
         </LinearLayout>
 
-        <ImageView
+        <!-- initials of the signed-in agent; opens the profile -->
+        <TextView
             android:id="@+id/btnProfile"
-            android:layout_width="44dp"
-            android:layout_height="44dp"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:layout_width="42dp"
+            android:layout_height="42dp"
+            android:background="@drawable/avatar_bg"
             android:contentDescription="@string/profile_title"
-            android:src="@drawable/ic_profile" />
+            android:gravity="center"
+            android:textColor="@color/white"
+            android:textSize="15sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <ScrollView
@@ -63,6 +82,40 @@
             android:paddingTop="14dp"
             android:paddingRight="14dp"
             android:paddingBottom="8dp">
+
+            <!-- a newer app is on the server (v5) -->
+            <LinearLayout
+                android:id="@+id/cardUpdate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="12dp"
+                android:background="@drawable/update_banner"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="14dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/txtUpdate"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:paddingRight="10dp"
+                    android:textColor="@color/primary_dark"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnUpdate"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:background="@drawable/btn_primary"
+                    android:paddingLeft="16dp"
+                    android:paddingRight="16dp"
+                    android:text="@string/btn_update"
+                    android:textAllCaps="false"
+                    android:textColor="@color/white"
+                    android:textSize="14sp" />
+            </LinearLayout>
 
             <!-- upload reminder: today or yesterday, whichever is older -->
             <LinearLayout
@@ -233,6 +286,7 @@
                 android:padding="16dp">
 
                 <TextView
+                    android:id="@+id/txtFiltersTitle"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/filters_title"
@@ -241,6 +295,7 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/lblRange"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:paddingTop="10dp"
@@ -349,10 +404,22 @@
                     android:paddingTop="8dp"
                     android:textColor="@color/text_dim"
                     android:textSize="12sp" />
+
+                <Button
+                    android:id="@+id/btnWeek"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/btn_ghost"
+                    android:text="@string/btn_week"
+                    android:textAllCaps="false"
+                    android:textColor="@color/primary"
+                    android:textSize="14sp" />
             </LinearLayout>
 
             <!-- 3. preview card -->
             <LinearLayout
+                android:id="@+id/cardPreview"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
@@ -388,6 +455,7 @@
 
     <!-- pinned action bar: upload first, the CSV file second -->
     <LinearLayout
+        android:id="@+id/barActions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/card"
