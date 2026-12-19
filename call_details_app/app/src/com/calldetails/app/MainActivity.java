@@ -77,6 +77,7 @@ public class MainActivity extends Activity {
     private Spinner spinnerCallSim;
     private TextView lblCallFrom;
     private Button btnCall;
+    private Button btnIncoming;
     private List<Dialer.Sim> callSims = new ArrayList<Dialer.Sim>();
     /** A number waiting for the call permission to be granted. */
     private String pendingDial;
@@ -152,6 +153,7 @@ public class MainActivity extends Activity {
         spinnerCallSim = (Spinner) findViewById(R.id.spinnerCallSim);
         lblCallFrom = (TextView) findViewById(R.id.lblCallFrom);
         btnCall = (Button) findViewById(R.id.btnCall);
+        btnIncoming = (Button) findViewById(R.id.btnIncoming);
         setupDialer();
 
         buildRangeSpinner();
@@ -299,6 +301,11 @@ public class MainActivity extends Activity {
                 placeCall();
             }
         });
+        btnIncoming.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                showIncomingPicker();
+            }
+        });
     }
 
     private void askTrackingPermissions() {
@@ -331,6 +338,12 @@ public class MainActivity extends Activity {
         spinnerCallSim.setAdapter(a);
         if (keep < 0) {
             keep = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt("call_sim", 0);
+            String work = Tracking.workSim(this);
+            for (int i = 0; i < callSims.size(); i++) {
+                if (!work.isEmpty() && work.equals(callSims.get(i).id)) {
+                    keep = i;
+                }
+            }
         }
         if (keep >= 0 && keep < labels.size()) {
             spinnerCallSim.setSelection(keep);
@@ -363,15 +376,108 @@ public class MainActivity extends Activity {
         }
         try {
             Dialer.call(this, number, sim);
+            // Only calls placed here are tracked; the phone's own dialer stays private.
+            Tracking.addDial(this, number);
+            if (sim != null) {
+                Tracking.setWorkSim(this, sim.id);
+            }
         } catch (Throwable t) {
             Toast.makeText(this, "Could not place the call: " + t.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
     }
 
+    /**
+     * Lists today's answered incoming calls on the work SIM so the agent can pick
+     * the ones from drivers. Only the picked ones are sent.
+     */
+    private void showIncomingPicker() {
+        if (!hasCallLogPermission()) {
+            onPermissionButton();
+            return;
+        }
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                final List<CallRecord> list = new ArrayList<CallRecord>();
+                try {
+                    List<SimInfo> s = SimResolver.loadSims(app);
+                    if (s.isEmpty()) {
+                        s.add(new SimInfo());
+                    }
+                    long from = Days.dayStart(System.currentTimeMillis(), 0, TimeZone.getDefault());
+                    List<CallRecord> rows = CallLogReader.read(app, from, Long.MAX_VALUE, s);
+                    for (int i = 0; i < rows.size(); i++) {
+                        CallRecord r = rows.get(i);
+                        if (CsvCore.callCategory(r.type).equals("incoming") && r.durationSec > 0
+                                && Tracking.onWorkSim(app, r)) {
+                            list.add(r);
+                        }
+                    }
+                } catch (Throwable ignored) {
+                    // shown as an empty list
+                }
+                main.post(new Runnable() {
+                    public void run() {
+                        if (!isFinishing()) {
+                            openIncomingDialog(list);
+                        }
+                    }
+                });
+            }
+        }, "incoming-list").start();
+    }
+
+    private void openIncomingDialog(final List<CallRecord> list) {
+        if (list.isEmpty()) {
+            Toast.makeText(this, "No answered incoming calls on the work SIM today.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        final java.util.Set<String> chosen = Tracking.chosenIncoming(this);
+        String[] labels = new String[list.size()];
+        final boolean[] checked = new boolean[list.size()];
+        SimpleDateFormat t = new SimpleDateFormat("h:mm a", Locale.US);
+        for (int i = 0; i < list.size(); i++) {
+            CallRecord r = list.get(i);
+            String who = SimInfo.notEmpty(r.contactName) ? r.contactName + " · " : "";
+            labels[i] = who + r.number + "  ·  " + t.format(new Date(r.dateMillis))
+                    + "  ·  " + CsvCore.durationHms(r.durationSec);
+            checked[i] = chosen.contains(Tracking.callId(r));
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Which incoming calls were drivers?")
+                .setMultiChoiceItems(labels, checked, new DialogInterface.OnMultiChoiceClickListener() {
+                    public void onClick(DialogInterface d, int which, boolean isChecked) {
+                        checked[which] = isChecked;
+                    }
+                })
+                .setPositiveButton(R.string.btn_save, new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int w) {
+                        int picked = 0;
+                        for (int i = 0; i < list.size(); i++) {
+                            String id = Tracking.callId(list.get(i));
+                            if (checked[i]) {
+                                chosen.add(id);
+                                picked++;
+                            } else {
+                                chosen.remove(id);
+                            }
+                        }
+                        Tracking.setChosenIncoming(MainActivity.this, chosen);
+                        Toast.makeText(MainActivity.this, picked + " incoming call(s) will be sent",
+                                Toast.LENGTH_SHORT).show();
+                        syncTracked();
+                    }
+                })
+                .setNegativeButton(R.string.btn_cancel, null)
+                .show();
+    }
+
     /** Syncs tracked calls and recordings in the background, then shows the counts. */
     private void syncTracked() {
-        if (trackSyncing || Tracking.windows(this).isEmpty()) {
+        if (trackSyncing || (Tracking.windows(this).isEmpty()
+                && Tracking.chosenIncoming(this).isEmpty())) {
             return;
         }
         trackSyncing = true;

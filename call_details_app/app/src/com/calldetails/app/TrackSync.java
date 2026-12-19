@@ -40,11 +40,13 @@ final class TrackSync {
         Stats st = new Stats();
         List<long[]> windows = Tracking.windows(ctx);
         Session session = Session.load(ctx);
-        if (windows.isEmpty() || !session.isSignedIn() || !callLogAllowed(ctx)) {
+        boolean anyChosen = !Tracking.chosenIncoming(ctx).isEmpty();
+        if ((windows.isEmpty() && !anyChosen) || !session.isSignedIn() || !callLogAllowed(ctx)) {
             return st;
         }
         long now = System.currentTimeMillis();
-        long from = Math.max(Tracking.earliest(windows), now - 7L * 24L * 3600L * 1000L);
+        long week = now - 7L * 24L * 3600L * 1000L;
+        long from = anyChosen || windows.isEmpty() ? week : Math.max(Tracking.earliest(windows), week);
 
         List<CallRecord> rows;
         Profile profile = session.profile();
@@ -65,9 +67,18 @@ final class TrackSync {
         Set<String> rec = Tracking.recDone(ctx);
         List<CallRecord> tracked = new ArrayList<CallRecord>();
         List<CallRecord> toSend = new ArrayList<CallRecord>();
+        Set<String> dials = Tracking.dials(ctx);
+        Set<String> chosen = Tracking.chosenIncoming(ctx);
         for (int i = 0; i < rows.size(); i++) {
             CallRecord r = rows.get(i);
-            if (!Tracking.covers(windows, r.dateMillis)) {
+            // Only calls placed with the app's Call button while tracking was on,
+            // plus incoming calls the agent picked. Personal calls from the phone's
+            // own dialer are never sent.
+            boolean outgoing = CsvCore.callCategory(r.type).equals("outgoing");
+            boolean pick = outgoing
+                    ? Tracking.covers(windows, r.dateMillis) && Tracking.dialedFromApp(dials, r)
+                    : chosen.contains(Tracking.callId(r));
+            if (!pick) {
                 continue;
             }
             r.tracked = true;

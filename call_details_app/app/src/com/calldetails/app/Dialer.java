@@ -22,10 +22,13 @@ final class Dialer {
     static final class Sim {
         final Object handle;
         final String label;
+        /** Same id the call log keeps in PHONE_ACCOUNT_ID for calls on this SIM. */
+        final String id;
 
-        Sim(Object handle, String label) {
+        Sim(Object handle, String label, String id) {
             this.handle = handle;
             this.label = label;
+            this.id = id == null ? "" : id;
         }
     }
 
@@ -41,7 +44,8 @@ final class Dialer {
             for (int i = 0; i < hs.size(); i++) {
                 PhoneAccount a = tm.getPhoneAccount(hs.get(i));
                 String label = a != null && a.getLabel() != null ? a.getLabel().toString() : "";
-                out.add(new Sim(hs.get(i), "SIM " + (i + 1) + (label.isEmpty() ? "" : " — " + label)));
+                out.add(new Sim(hs.get(i), "SIM " + (i + 1) + (label.isEmpty() ? "" : " — " + label),
+                        hs.get(i).getId()));
             }
         } catch (Throwable ignored) {
             // no phone permission yet, or no telephony

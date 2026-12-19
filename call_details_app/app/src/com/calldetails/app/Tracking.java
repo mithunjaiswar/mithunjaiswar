@@ -138,4 +138,96 @@ final class Tracking {
     static void setStatus(Context ctx, String text) {
         p(ctx).edit().putString(K_STATUS, text).apply();
     }
+
+    // ------------------------------------------- which calls count (v4.2)
+
+    private static final String K_DIALS = "app_dials";
+    private static final String K_IN = "chosen_incoming";
+    private static final String K_WORK_SIM = "work_sim";
+    /** An outgoing call log entry this close after a tap on Call is that call. */
+    private static final long DIAL_MATCH_MS = 90L * 1000L;
+
+    static String last10(String number) {
+        String d = number == null ? "" : number.replaceAll("\\D", "");
+        return d.length() > 10 ? d.substring(d.length() - 10) : d;
+    }
+
+    /** Identifies one call in the log: the other number and its start time. */
+    static String callId(CallRecord r) {
+        return last10(r.number) + ":" + r.dateMillis;
+    }
+
+    /** Remembers a call placed with the app's Call button. */
+    static void addDial(Context ctx, String number) {
+        Set<String> s = cleanOld(new HashSet<String>(p(ctx).getStringSet(K_DIALS, new HashSet<String>())));
+        s.add(last10(number) + ":" + System.currentTimeMillis());
+        p(ctx).edit().putStringSet(K_DIALS, s).apply();
+    }
+
+    static Set<String> dials(Context ctx) {
+        return new HashSet<String>(p(ctx).getStringSet(K_DIALS, new HashSet<String>()));
+    }
+
+    /** True when an outgoing call was placed from the app, not the phone's own dialer. */
+    static boolean dialedFromApp(Set<String> dials, CallRecord r) {
+        String n = last10(r.number);
+        if (n.isEmpty()) {
+            return false;
+        }
+        for (String d : dials) {
+            int i = d.lastIndexOf(':');
+            if (i < 0 || !d.substring(0, i).equals(n)) {
+                continue;
+            }
+            try {
+                long t = Long.parseLong(d.substring(i + 1));
+                if (r.dateMillis >= t - 10000L && r.dateMillis <= t + DIAL_MATCH_MS) {
+                    return true;
+                }
+            } catch (NumberFormatException ignored) {
+                // skip a damaged entry
+            }
+        }
+        return false;
+    }
+
+    /** Incoming calls the agent chose to track. */
+    static Set<String> chosenIncoming(Context ctx) {
+        return new HashSet<String>(p(ctx).getStringSet(K_IN, new HashSet<String>()));
+    }
+
+    static void setChosenIncoming(Context ctx, Set<String> ids) {
+        p(ctx).edit().putStringSet(K_IN, cleanOld(ids)).apply();
+    }
+
+    private static Set<String> cleanOld(Set<String> in) {
+        long cutoff = System.currentTimeMillis() - KEEP_MS;
+        Set<String> out = new HashSet<String>();
+        for (String d : in) {
+            int i = d.lastIndexOf(':');
+            try {
+                if (i > 0 && Long.parseLong(d.substring(i + 1)) >= cutoff) {
+                    out.add(d);
+                }
+            } catch (NumberFormatException ignored) {
+                // drop it
+            }
+        }
+        return out;
+    }
+
+    /** The SIM work calls go from; incoming calls on other SIMs are never offered. */
+    static String workSim(Context ctx) {
+        return p(ctx).getString(K_WORK_SIM, "");
+    }
+
+    static void setWorkSim(Context ctx, String id) {
+        p(ctx).edit().putString(K_WORK_SIM, id == null ? "" : id).apply();
+    }
+
+    static boolean onWorkSim(Context ctx, CallRecord r) {
+        String w = workSim(ctx);
+        return w.isEmpty() || r.phoneAccountId == null || r.phoneAccountId.isEmpty()
+                || w.equals(r.phoneAccountId);
+    }
 }

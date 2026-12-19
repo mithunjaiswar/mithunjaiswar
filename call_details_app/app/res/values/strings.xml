@@ -62,10 +62,11 @@
 
     <string name="dial_title">Call &amp; track</string>
     <string name="track_label">Tracking</string>
-    <string name="track_off_note">Tracking is off. Calls are not tracked and recordings are not uploaded.</string>
-    <string name="track_on_note">Tracking is on. Every call is synced, with its recording.</string>
+    <string name="track_off_note">Tracking is off. No calls or recordings are sent.</string>
+    <string name="track_on_note">Tracking is on. Only calls you make with the Call button below are sent, with their recording. Calls from the phone\'s own dialer stay private.</string>
     <string name="hint_dial">Number to call</string>
-    <string name="label_call_from">Call from</string>
+    <string name="label_call_from">Work SIM (calls go from this SIM)</string>
     <string name="btn_call">Call</string>
+    <string name="btn_track_incoming">Track a driver\'s incoming call</string>
 
 </resources>
