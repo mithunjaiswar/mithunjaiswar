@@ -166,8 +166,8 @@ export function ensureSchema() {
              + (select count(*)::int from information_schema.columns
                  where table_name = 'calls' and column_name in ('tracked', 'sheet_synced_at'))
              + (select count(*)::int from information_schema.tables
-                 where table_name in ('recordings', 'app_settings')) as n`;
-      if (have[0] && have[0].n === 7) return;
+                 where table_name in ('recordings', 'app_settings', 'dispositions')) as n`;
+      if (have[0] && have[0].n === 8) return;
       await sql.raw('alter table users add column if not exists pin_hash text');
       await sql.raw('alter table users add column if not exists failed_logins integer not null default 0');
       await sql.raw('alter table users add column if not exists locked_until timestamptz');
@@ -190,6 +190,17 @@ export function ensureSchema() {
           key        text primary key,
           value      text not null,
           updated_at timestamptz not null default now())`);
+      // What the agent picked after a call placed from the app (v5.3).
+      await sql.raw(`create table if not exists dispositions (
+          call_key     text        primary key,
+          user_id      integer     not null references users (id) on delete cascade,
+          disposition  text        not null,
+          promise_date date,
+          amount       numeric(12, 2),
+          right_number text,
+          created_at   timestamptz not null default now(),
+          updated_at   timestamptz not null default now())`);
+      await sql.raw('create index if not exists dispositions_user_idx on dispositions (user_id)');
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;

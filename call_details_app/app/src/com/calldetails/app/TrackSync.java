@@ -110,6 +110,31 @@ final class TrackSync {
             }
         }
 
+        // Dispositions the agent picked after app calls (v5.3).
+        java.util.Map<String, Dispo.Answer> answers = Dispo.saved(ctx);
+        if (!answers.isEmpty()) {
+            Set<String> dsent = Dispo.sent(ctx);
+            for (int i = 0; i < tracked.size(); i++) {
+                CallRecord r = tracked.get(i);
+                Dispo.Answer a = answers.get(Tracking.callId(r));
+                if (a == null || dsent.contains(a.callId) || !sent.contains(key(r))) {
+                    continue;
+                }
+                ApiClient.JsonReply rep = ApiClient.postJson(session.serverUrl, session.token,
+                        "/api/dispositions", a.json(key(r)));
+                if (rep.ok()) {
+                    dsent.add(a.callId);
+                } else if (rep.status == 401) {
+                    st.unauthorised = true;
+                    break;
+                } else {
+                    st.problem = st.problem != null ? st.problem : "Disposition not sent yet: " + rep.message;
+                    break;
+                }
+            }
+            Dispo.saveSent(ctx, dsent);
+        }
+
         // Recordings, only for calls the server already has.
         if (!RecordingFinder.allowed(ctx)) {
             st.problem = st.problem != null ? st.problem : "Allow audio access to upload recordings.";

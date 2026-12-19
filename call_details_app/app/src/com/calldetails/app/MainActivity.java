@@ -100,6 +100,10 @@ public class MainActivity extends Activity {
     /** A number waiting for the call permission to be granted. */
     private String pendingDial;
     private boolean trackSyncing;
+    /** A connected app call still waiting for its disposition (v5.3). */
+    private CallRecord pendingDispo;
+    private AlertDialog dispoDialog;
+    private boolean dispoChecking;
 
     /** Everything the current date range returned. */
     private final List<CallRecord> loaded = new ArrayList<CallRecord>();
@@ -297,6 +301,7 @@ public class MainActivity extends Activity {
         }
         refreshPermissionUi();
         refreshPendingBanner();
+        checkDisposition(true);
         if (!busy) {
             reload();
         }
@@ -631,6 +636,11 @@ public class MainActivity extends Activity {
     }
 
     private void placeCall() {
+        if (pendingDispo != null) {
+            // The last call's outcome comes first.
+            showDispoDialog(pendingDispo);
+            return;
+        }
         String number = Dialer.clean(editDial.getText().toString());
         if (number.replace("+", "").length() < 3) {
             Toast.makeText(this, "Enter a number to call.", Toast.LENGTH_SHORT).show();
@@ -662,6 +672,190 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Could not place the call: " + t.getMessage(),
                     Toast.LENGTH_LONG).show();
         }
+    }
+
+    // ------------------------------------------------------- dispositions
+
+    /** Looks for a connected app call with no disposition and asks for it. */
+    private void checkDisposition(final boolean retry) {
+        if (dispoChecking || (dispoDialog != null && dispoDialog.isShowing()) || !hasCallLogPermission()) {
+            return;
+        }
+        dispoChecking = true;
+        final Context app = getApplicationContext();
+        new Thread(new Runnable() {
+            public void run() {
+                CallRecord found = null;
+                try {
+                    List<SimInfo> s = SimResolver.loadSims(app);
+                    if (s.isEmpty()) {
+                        s.add(new SimInfo());
+                    }
+                    long from = System.currentTimeMillis() - 24L * 3600L * 1000L;
+                    found = Dispo.pending(app, CallLogReader.read(app, from, Long.MAX_VALUE, s));
+                } catch (Throwable ignored) {
+                    // asked again next time the app opens
+                }
+                final CallRecord f = found;
+                main.post(new Runnable() {
+                    public void run() {
+                        dispoChecking = false;
+                        if (isFinishing()) {
+                            return;
+                        }
+                        pendingDispo = f;
+                        if (f != null) {
+                            showDispoDialog(f);
+                        } else if (retry && justDialed()) {
+                            // The call log can take a moment to show a call that just ended.
+                            main.postDelayed(new Runnable() {
+                                public void run() {
+                                    checkDisposition(false);
+                                }
+                            }, 3000);
+                        }
+                    }
+                });
+            }
+        }, "dispo-check").start();
+    }
+
+    private boolean justDialed() {
+        long last = 0;
+        for (String d : Tracking.dials(this)) {
+            int i = d.lastIndexOf(':');
+            try {
+                last = Math.max(last, Long.parseLong(d.substring(i + 1)));
+            } catch (Throwable ignored) {
+                // skip
+            }
+        }
+        return System.currentTimeMillis() - last < 2L * 3600L * 1000L;
+    }
+
+    private void showDispoDialog(final CallRecord r) {
+        if (dispoDialog != null && dispoDialog.isShowing()) {
+            return;
+        }
+        int pad = dp(20);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, dp(8), pad, 0);
+
+        TextView info = new TextView(this);
+        String who = SimInfo.notEmpty(r.contactName) ? r.contactName + " · " : "";
+        info.setText(who + r.number + "  ·  " + new SimpleDateFormat("h:mm a", Locale.US)
+                .format(new Date(r.dateMillis)) + "  ·  " + CsvCore.durationHms(r.durationSec));
+        info.setTextSize(14);
+        info.setPadding(0, 0, 0, dp(8));
+        box.addView(info);
+
+        final android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        for (int i = 0; i < Dispo.LABELS.length; i++) {
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setId(1000 + i);
+            rb.setText(Dispo.LABELS[i]);
+            rb.setTextSize(16);
+            rb.setPadding(dp(4), dp(6), 0, dp(6));
+            group.addView(rb);
+        }
+        box.addView(group);
+
+        final String[] date = {""};
+        final Button pickDate = new Button(this);
+        pickDate.setText("Pick payment date");
+        pickDate.setAllCaps(false);
+        pickDate.setVisibility(View.GONE);
+        box.addView(pickDate);
+
+        final EditText amount = new EditText(this);
+        amount.setHint("Amount paid (₹)");
+        amount.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        amount.setVisibility(View.GONE);
+        box.addView(amount);
+
+        final EditText right = new EditText(this);
+        right.setHint("Right number (optional)");
+        right.setInputType(InputType.TYPE_CLASS_PHONE);
+        right.setVisibility(View.GONE);
+        box.addView(right);
+
+        group.setOnCheckedChangeListener(new android.widget.RadioGroup.OnCheckedChangeListener() {
+            public void onCheckedChanged(android.widget.RadioGroup g, int id) {
+                String code = Dispo.CODES[id - 1000];
+                pickDate.setVisibility("will_pay".equals(code) ? View.VISIBLE : View.GONE);
+                amount.setVisibility("partial".equals(code) ? View.VISIBLE : View.GONE);
+                right.setVisibility("wrong_number".equals(code) ? View.VISIBLE : View.GONE);
+            }
+        });
+        pickDate.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                final Calendar c = Calendar.getInstance();
+                android.app.DatePickerDialog dp = new android.app.DatePickerDialog(MainActivity.this,
+                        new android.app.DatePickerDialog.OnDateSetListener() {
+                            public void onDateSet(android.widget.DatePicker view, int y, int m, int d) {
+                                date[0] = String.format(Locale.US, "%04d-%02d-%02d", y, m + 1, d);
+                                Calendar shown = Calendar.getInstance();
+                                shown.set(y, m, d);
+                                pickDate.setText("Pays on " + new SimpleDateFormat("d MMM yyyy", Locale.US)
+                                        .format(shown.getTime()));
+                            }
+                        }, c.get(Calendar.YEAR), c.get(Calendar.MONTH), c.get(Calendar.DAY_OF_MONTH));
+                dp.getDatePicker().setMinDate(System.currentTimeMillis() - 1000L);
+                dp.show();
+            }
+        });
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.addView(box);
+        dispoDialog = new AlertDialog.Builder(this)
+                .setTitle("How did the call go?")
+                .setView(scroll)
+                .setCancelable(false)
+                .setPositiveButton(R.string.btn_save, null)
+                .create();
+        dispoDialog.setCanceledOnTouchOutside(false);
+        dispoDialog.show();
+        dispoDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                int id = group.getCheckedRadioButtonId();
+                if (id < 1000) {
+                    Toast.makeText(MainActivity.this, "Pick what happened on the call.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Dispo.Answer a = new Dispo.Answer();
+                a.callId = Tracking.callId(r);
+                a.code = Dispo.CODES[id - 1000];
+                if ("will_pay".equals(a.code)) {
+                    if (date[0].isEmpty()) {
+                        Toast.makeText(MainActivity.this, "Pick the date he will pay.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    a.date = date[0];
+                } else if ("partial".equals(a.code)) {
+                    String amt = amount.getText().toString().trim();
+                    double val;
+                    try {
+                        val = Double.parseDouble(amt);
+                    } catch (NumberFormatException e) {
+                        val = 0;
+                    }
+                    if (val <= 0) {
+                        Toast.makeText(MainActivity.this, "Enter how much he paid.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    a.amount = amt;
+                } else if ("wrong_number".equals(a.code)) {
+                    a.right = right.getText().toString().replaceAll("[^0-9+]", "");
+                }
+                Dispo.save(MainActivity.this, a);
+                pendingDispo = null;
+                dispoDialog.dismiss();
+                Toast.makeText(MainActivity.this, "Saved: " + Dispo.label(a.code), Toast.LENGTH_SHORT).show();
+                syncTracked();
+                checkDisposition(false); // another call may still be waiting
+            }
+        });
     }
 
     /**

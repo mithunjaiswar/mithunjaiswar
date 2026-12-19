@@ -10,7 +10,8 @@ const SLOTS = new Set(['primary', 'secondary', '']);
 
 const COLUMNS = ['date', 'datetime', 'my_name', 'my_number', 'my_id', 'sim_slot',
   'sim_name', 'contact_name', 'phone_number', 'call_type', 'call_category',
-  'call_duration', 'duration_hms', 'tracked', 'recording_url'];
+  'call_duration', 'duration_hms', 'tracked', 'recording_url',
+  'disposition', 'promise_date', 'paid_amount', 'right_number'];
 
 function str(v, max = 200) {
   return v === null || v === undefined ? '' : String(v).slice(0, max);
@@ -127,9 +128,14 @@ async function get(req, res, user) {
            tracked,
            case when r.drive_file_id is not null
                 then 'https://drive.google.com/file/d/' || r.drive_file_id || '/view'
-                else '' end as recording_url
+                else '' end as recording_url,
+           coalesce(d.disposition, '') as disposition,
+           coalesce(to_char(d.promise_date, 'YYYY-MM-DD'), '') as promise_date,
+           coalesce(d.amount::text, '') as paid_amount,
+           coalesce(d.right_number, '') as right_number
       from calls
       left join recordings r using (call_key)
+      left join dispositions d using (call_key)
      where (${user.is_admin} or calls.user_id = ${user.id})
        and (${from}::date is null or call_date >= ${from}::date)
        and (${to}::date   is null or call_date <= ${to}::date)
