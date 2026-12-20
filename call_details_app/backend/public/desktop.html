@@ -1,0 +1,487 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Call Details desktop</title>
+<style>
+  :root { --primary:#0284C7; --bg:#F4F6F7; --card:#fff; --text:#1d2327; --dim:#5f6b73; --line:#dde3e6; --danger:#B3261E; --ok:#1e7d32; --warn:#9a6700; --soft:#e8f4fb; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  header { background:var(--primary); color:#fff; padding:12px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.6); }
+  .phone { font-size:12px; padding:3px 10px; border-radius:12px; background:rgba(255,255,255,.18); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; background:#f2b8b5; }
+  .dot.on { background:#9be6a5; }
+  main { max-width:1400px; margin:0 auto; padding:16px; display:grid; grid-template-columns:minmax(0,1fr) 340px; gap:14px; align-items:start; }
+  @media (max-width:900px) { main { grid-template-columns:minmax(0,1fr); } aside { order:-1; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  label { display:block; font-size:12px; color:var(--dim); margin:8px 0 3px; }
+  input, select, textarea { width:100%; height:38px; padding:0 10px; border:1px solid var(--line); border-radius:8px; font:inherit; background:#fff; }
+  textarea { height:64px; padding:8px 10px; resize:vertical; }
+  button { height:36px; padding:0 14px; border-radius:8px; border:1px solid var(--line); background:#fff; font:inherit; cursor:pointer; }
+  button.primary { background:var(--primary); color:#fff; border-color:var(--primary); }
+  button.call { background:var(--ok); color:#fff; border-color:var(--ok); }
+  button.danger { color:var(--danger); }
+  button:disabled { opacity:.55; cursor:default; }
+  .row { display:flex; gap:8px; align-items:end; flex-wrap:wrap; margin-top:12px; }
+  .tools { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px; }
+  .tools input { flex:1; min-width:180px; }
+  .tools select { width:auto; min-width:180px; }
+  .msg { margin-top:8px; font-size:13px; min-height:18px; }
+  .msg.err { color:var(--danger); } .msg.ok { color:var(--ok); }
+  .stats { color:var(--dim); font-size:13px; }
+  .tablewrap { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--dim); font-weight:600; font-size:12px; }
+  td.note { white-space:normal; max-width:220px; color:var(--dim); }
+  td.actions { padding-right:0; } td.actions button { height:30px; padding:0 8px; font-size:12px; margin-right:3px; }
+  tr.due td:first-child { box-shadow:inset 3px 0 0 var(--warn); }
+  .tag { display:inline-block; padding:1px 7px; border-radius:10px; font-size:11px; font-weight:600; background:#eceff1; color:var(--dim); }
+  .tag.ok { background:#e3f3e5; color:var(--ok); } .tag.no { background:#fdecea; color:var(--danger); } .tag.warn { background:#fff4d6; color:var(--warn); }
+  #login { max-width:380px; margin:40px auto; grid-column:1 / -1; }
+  .callbox { border:1px solid var(--line); border-radius:10px; padding:12px; background:var(--soft); }
+  .callbox .who { font-weight:600; font-size:15px; }
+  .callbox .num { color:var(--dim); font-size:13px; }
+  .state { margin-top:8px; font-weight:600; }
+  .state.wait { color:var(--warn); } .state.ok { color:var(--ok); } .state.no { color:var(--danger); }
+  .opts label { display:flex; gap:8px; align-items:center; color:var(--text); font-size:14px; margin:6px 0; cursor:pointer; }
+  .opts input[type=radio] { width:auto; height:auto; }
+  dialog { border:1px solid var(--line); border-radius:12px; padding:18px; width:min(440px, calc(100% - 32px)); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:0 10px; }
+  .help { font-size:12px; color:var(--dim); }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Call Details — Desktop</h1>
+  <span id="phoneState" class="phone hidden"><span class="dot"></span><span>Phone…</span></span>
+  <span id="whoami" class="hidden" style="font-size:13px"></span>
+  <button id="btnOut" class="hidden" type="button">Sign out</button>
+</header>
+<main>
+  <section id="login" class="card">
+    <h2>Sign in</h2>
+    <p class="help">Use the same mobile number and PIN as the phone app. Calls go out from the phone that is signed in with this number.</p>
+    <form id="fLogin">
+      <label for="lPhone">Mobile number</label><input id="lPhone" inputmode="numeric" autocomplete="username">
+      <label for="lPin">PIN</label><input id="lPin" type="password" inputmode="numeric" maxlength="4" autocomplete="current-password">
+      <div class="row"><button class="primary" type="submit" id="btnLogin">Sign in</button></div>
+      <div id="loginMsg" class="msg err"></div>
+    </form>
+  </section>
+
+  <div id="leftCol" class="hidden">
+    <section class="card">
+      <h2>My leads</h2>
+      <div class="tools">
+        <input id="q" placeholder="Search name, city or number" autocomplete="off">
+        <select id="agentPick" class="hidden" title="Admin: see another agent's leads"></select>
+        <button type="button" id="btnAdd" class="primary">+ Add lead</button>
+        <button type="button" id="btnImport">Import CSV</button>
+        <input type="file" id="fileCsv" accept=".csv,text/csv" class="hidden">
+        <button type="button" id="btnSample">Sample CSV</button>
+      </div>
+      <div id="listInfo" class="stats"></div>
+      <div id="importMsg" class="msg"></div>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>Name</th><th>Mobile</th><th>City</th><th>Pending ₹</th><th>Follow-up</th><th>Last result</th><th>Calls</th><th>Notes</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <aside id="rightCol" class="hidden">
+    <section class="card">
+      <h2>Call</h2>
+      <div id="idle">
+        <label for="dialNum">Call any number</label>
+        <input id="dialNum" inputmode="tel" placeholder="10 digit mobile number" autocomplete="off">
+        <div class="row"><button type="button" class="call" id="btnDial">Call from my phone</button></div>
+        <p class="help" id="phoneHelp">Keep the app open on your phone with “Desktop calls” switched on.</p>
+      </div>
+      <div id="active" class="callbox hidden">
+        <div class="who" id="cWho"></div>
+        <div class="num" id="cNum"></div>
+        <div class="state wait" id="cState"></div>
+        <div class="row" id="cWaitBtns"><button type="button" id="btnCancel" class="danger">Cancel</button></div>
+        <form id="fDispo" class="hidden">
+          <div class="help" style="margin-top:10px">Call connected — pick what happened (needed before the next call).</div>
+          <div class="opts" id="dOpts"></div>
+          <div id="dDate" class="hidden"><label for="dDateIn">Payment date</label><input type="date" id="dDateIn"></div>
+          <div id="dAmt" class="hidden"><label for="dAmtIn">Amount paid (₹)</label><input id="dAmtIn" inputmode="decimal"></div>
+          <div id="dRight" class="hidden"><label for="dRightIn">Right number (optional)</label><input id="dRightIn" inputmode="tel"></div>
+          <div class="row"><button type="submit" class="primary" id="btnDispo">Save</button></div>
+          <div id="dMsg" class="msg err"></div>
+        </form>
+        <div class="row hidden" id="cDoneBtns">
+          <button type="button" id="btnAgain">Call again</button>
+          <button type="button" class="primary" id="btnClose">Done</button>
+        </div>
+      </div>
+    </section>
+    <section class="card">
+      <h2>How it works</h2>
+      <ol class="help" style="padding-left:18px;margin:0">
+        <li>On the phone: open the app, switch Tracking on, then switch “Desktop calls” on.</li>
+        <li>Here: press Call on a lead. The phone places the call from its work SIM.</li>
+        <li>Talk on the phone. When the call ends, fill the result here.</li>
+      </ol>
+    </section>
+  </aside>
+</main>
+
+<dialog id="dlgLead">
+  <form id="fLead" method="dialog">
+    <h2 style="font-size:16px;margin:0 0 6px" id="leadTitle">Add lead</h2>
+    <label for="fPhone">Mobile number *</label><input id="fPhone" inputmode="tel" required>
+    <label for="fName">Name</label><input id="fName">
+    <div class="grid2">
+      <div><label for="fCity">City</label><input id="fCity"></div>
+      <div><label for="fAmt">Pending amount (₹)</label><input id="fAmt" inputmode="decimal"></div>
+    </div>
+    <label for="fFollow">Follow-up date</label><input type="date" id="fFollow">
+    <label for="fNotes">Notes</label><textarea id="fNotes"></textarea>
+    <div class="row"><button type="button" id="btnLeadCancel">Cancel</button><button class="primary" type="submit" id="btnLeadSave">Save</button></div>
+    <div id="leadMsg" class="msg err"></div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  var TOKEN_KEY = 'cd_desktop_token';
+  var REQ_KEY = 'cd_desktop_req';
+  var DISPOS = [
+    ['will_pay', 'He will pay'], ['own_now', 'Interested in Own Now'], ['dto', 'Interested in DTO'],
+    ['partial', 'Partial Payment'], ['wrong_number', 'Wrong number']
+  ];
+  var STATE_TEXT = {
+    pending: 'Sending to your phone…', dialing: 'Phone is calling…', done: 'Call ended',
+    failed: 'The phone could not place the call', expired: 'Your phone did not pick it up',
+    cancelled: 'Cancelled'
+  };
+  var token = store('get', TOKEN_KEY) || '';
+  var me = null, leads = [], viewAgent = 0, phoneOnline = false;
+  var reqId = Number(store('get', REQ_KEY)) || 0, req = null, pollTimer = null, listTimer = null;
+  var editing = null;
+
+  function $(id) { return document.getElementById(id); }
+  function store(op, k, v) {
+    try {
+      if (op === 'get') return localStorage.getItem(k);
+      if (op === 'set') localStorage.setItem(k, v); else localStorage.removeItem(k);
+    } catch (e) { /* private window */ }
+    return null;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function show(el, on) { el.classList.toggle('hidden', !on); }
+  function money(n) { return n == null ? '' : '₹' + Number(n).toLocaleString('en-IN'); }
+  function fmtPhone(p) { return p ? String(p).replace(/(\d{5})(\d{5})/, '$1 $2') : ''; }
+  function today() {
+    var d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    return d.toISOString().slice(0, 10);
+  }
+  function ago(iso) {
+    if (!iso) return '';
+    var m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+    if (m < 1) return 'just now';
+    if (m < 60) return m + ' min ago';
+    if (m < 1440) return Math.round(m / 60) + ' h ago';
+    return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  }
+
+  function api(method, path, body) {
+    var opt = { method: method, headers: { 'Accept': 'application/json' } };
+    if (token) opt.headers.Authorization = 'Bearer ' + token;
+    if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401 && path !== '/api/auth/login') { signOut('Signed out. Sign in again.'); }
+        if (!r.ok) { var e = new Error(j.message || j.error || ('Error ' + r.status)); e.status = r.status; throw e; }
+        return j;
+      });
+    });
+  }
+
+  // ------------------------------------------------------------ sign in
+  $('fLogin').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('btnLogin').disabled = true; $('loginMsg').textContent = '';
+    api('POST', '/api/auth/login', { phone: $('lPhone').value, pin: $('lPin').value, device: 'Desktop browser' })
+      .then(function (j) { token = j.token; store('set', TOKEN_KEY, token); $('lPin').value = ''; start(); })
+      .catch(function (e) { $('loginMsg').textContent = e.message; })
+      .then(function () { $('btnLogin').disabled = false; });
+  });
+  $('btnOut').addEventListener('click', function () { signOut(''); });
+
+  function signOut(msg) {
+    token = ''; store('del', TOKEN_KEY); store('del', REQ_KEY);
+    clearInterval(listTimer); clearTimeout(pollTimer);
+    show($('login'), true); ['leftCol', 'rightCol', 'btnOut', 'whoami', 'phoneState'].forEach(function (id) { show($(id), false); });
+    $('loginMsg').textContent = msg || '';
+  }
+
+  function start() {
+    show($('login'), false); ['leftCol', 'rightCol', 'btnOut', 'whoami', 'phoneState'].forEach(function (id) { show($(id), true); });
+    loadLeads();
+    clearInterval(listTimer);
+    listTimer = setInterval(loadLeads, 30000);
+    if (reqId) pollReq();
+  }
+
+  // ------------------------------------------------------------ leads
+  var qTimer = null;
+  $('q').addEventListener('input', function () { clearTimeout(qTimer); qTimer = setTimeout(loadLeads, 300); });
+  $('agentPick').addEventListener('change', function () { viewAgent = Number(this.value) || 0; loadLeads(); });
+
+  function loadLeads() {
+    var qs = '?q=' + encodeURIComponent($('q').value.trim()) + (viewAgent ? '&agent=' + viewAgent : '');
+    return api('GET', '/api/leads' + qs).then(function (j) {
+      me = j.me; leads = j.leads || []; phoneOnline = !!j.phone_online;
+      $('whoami').textContent = me.name;
+      var ps = $('phoneState');
+      ps.firstChild.className = 'dot' + (phoneOnline ? ' on' : '');
+      ps.lastChild.textContent = phoneOnline ? 'Phone connected' : 'Phone not connected';
+      ps.title = j.phone_seen_at ? 'Phone last checked in ' + ago(j.phone_seen_at) : 'The phone app has not checked in yet';
+      $('phoneHelp').textContent = phoneOnline
+        ? 'Your phone is connected. Calls ring out from it.'
+        : 'Phone not connected: open the app on your phone and switch on “Desktop calls”.';
+      if (j.agents && $('agentPick').options.length === 0) {
+        var sel = $('agentPick');
+        sel.innerHTML = '<option value="0">My leads</option>' + j.agents.map(function (a) {
+          return '<option value="' + a.id + '">' + esc(a.name) + ' (' + a.leads + ')</option>';
+        }).join('');
+        show(sel, true);
+      }
+      render();
+    }).catch(function (e) { if (e.status !== 401) $('listInfo').textContent = 'Could not load leads: ' + e.message; });
+  }
+
+  function render() {
+    var mine = !viewAgent || (me && viewAgent === me.id);
+    var t = today(), due = 0;
+    $('rows').innerHTML = leads.map(function (l, i) {
+      var isDue = l.follow_up && l.follow_up <= t;
+      if (isDue) due++;
+      var res = l.last_disposition
+        ? '<span class="tag ' + (/No answer|Wrong/.test(l.last_disposition) ? 'no' : 'ok') + '">' + esc(l.last_disposition) + '</span>'
+        : '<span class="tag">' + (l.last_call_at ? 'Called' : 'New') + '</span>';
+      return '<tr class="' + (isDue ? 'due' : '') + '">' +
+        '<td>' + esc(l.name || '—') + '</td><td>' + fmtPhone(l.phone) + '</td><td>' + esc(l.city || '') + '</td>' +
+        '<td>' + money(l.pending_amount) + '</td>' +
+        '<td>' + (l.follow_up ? (isDue ? '<span class="tag warn">' + l.follow_up + '</span>' : l.follow_up) : '') + '</td>' +
+        '<td>' + res + (l.last_call_at ? ' <span class="stats">' + ago(l.last_call_at) + '</span>' : '') + '</td>' +
+        '<td>' + (l.calls_count || 0) + '</td><td class="note">' + esc(l.notes || '') + '</td>' +
+        '<td class="actions">' + (mine ? '<button class="call" data-call="' + i + '">Call</button>' : '') +
+        '<button data-edit="' + i + '">Edit</button><button class="danger" data-del="' + i + '">Delete</button></td></tr>';
+    }).join('') || '<tr><td colspan="9" class="stats">No leads yet. Add one, or import a CSV.</td></tr>';
+    $('listInfo').textContent = leads.length + ' leads' + (due ? ' · ' + due + ' follow-ups due' : '') +
+      (leads.length >= 1000 ? ' (first 1000 shown — search to narrow)' : '');
+  }
+
+  $('rows').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.call) return callLead(leads[+b.dataset.call]);
+    if (b.dataset.edit) return openLead(leads[+b.dataset.edit]);
+    if (b.dataset.del) {
+      var l = leads[+b.dataset.del];
+      if (!confirm('Delete ' + (l.name || l.phone) + '?')) return;
+      api('POST', '/api/leads', { action: 'delete', id: l.id }).then(loadLeads).catch(function (e) { alert(e.message); });
+    }
+  });
+
+  $('btnAdd').addEventListener('click', function () { openLead(null); });
+  $('btnLeadCancel').addEventListener('click', function () { $('dlgLead').close(); });
+  function openLead(l) {
+    editing = l;
+    $('leadTitle').textContent = l ? 'Edit lead' : 'Add lead';
+    $('fPhone').value = l ? l.phone : ''; $('fName').value = l ? l.name || '' : '';
+    $('fCity').value = l ? l.city || '' : ''; $('fAmt').value = l && l.pending_amount != null ? l.pending_amount : '';
+    $('fFollow').value = l ? l.follow_up || '' : ''; $('fNotes').value = l ? l.notes || '' : '';
+    $('leadMsg').textContent = '';
+    $('dlgLead').showModal();
+  }
+  $('fLead').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('btnLeadSave').disabled = true;
+    api('POST', '/api/leads', {
+      action: 'save', id: editing ? editing.id : null, phone: $('fPhone').value, name: $('fName').value,
+      city: $('fCity').value, pending_amount: $('fAmt').value, follow_up: $('fFollow').value, notes: $('fNotes').value
+    }).then(function () { $('dlgLead').close(); loadLeads(); })
+      .catch(function (e) { $('leadMsg').textContent = e.message; })
+      .then(function () { $('btnLeadSave').disabled = false; });
+  });
+
+  // ------------------------------------------------------------ CSV import
+  $('btnImport').addEventListener('click', function () { $('fileCsv').value = ''; $('fileCsv').click(); });
+  $('btnSample').addEventListener('click', function () {
+    var csv = 'phone,name,city,pending_amount,follow_up,notes' + (me && me.is_admin ? ',agent' : '') + '\n' +
+      '9876543210,Ramesh Kumar,Mumbai,4500,' + today() + ',Weekly rent due' + (me && me.is_admin ? ',9811122233' : '') + '\n';
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'leads-sample.csv'; a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  $('fileCsv').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return;
+    var msg = $('importMsg'); msg.className = 'msg'; msg.textContent = 'Reading ' + f.name + '…';
+    f.text().then(function (text) {
+      var rows = parseCsv(text);
+      if (rows.length < 2) throw new Error('The file has no rows.');
+      var head = rows[0].map(function (h) { return h.trim().toLowerCase().replace(/[^a-z_ ]/g, '').replace(/ /g, '_'); });
+      var col = function (names) { for (var i = 0; i < head.length; i++) if (names.indexOf(head[i]) >= 0) return i; return -1; };
+      var c = {
+        phone: col(['phone', 'mobile', 'mobile_number', 'number', 'phone_number', 'contact']),
+        name: col(['name', 'driver', 'driver_name', 'customer', 'customer_name']),
+        city: col(['city', 'location']),
+        pending_amount: col(['pending_amount', 'pending', 'amount', 'due', 'outstanding']),
+        follow_up: col(['follow_up', 'followup', 'follow_up_date', 'date']),
+        notes: col(['notes', 'note', 'remarks', 'comment']),
+        agent: col(['agent', 'agent_phone', 'agent_id', 'agent_mobile', 'agent_email'])
+      };
+      if (c.phone < 0) throw new Error('No phone/mobile column in the header row.');
+      var out = rows.slice(1).filter(function (r) { return r.join('').trim(); }).map(function (r) {
+        var o = {}; Object.keys(c).forEach(function (k) { if (c[k] >= 0) o[k] = r[c[k]]; }); return o;
+      });
+      msg.textContent = 'Uploading ' + out.length + ' rows…';
+      return api('POST', '/api/leads', { action: 'import', rows: out });
+    }).then(function (j) {
+      msg.className = 'msg ok';
+      msg.textContent = 'Saved ' + j.saved + (j.saved === 1 ? ' lead.' : ' leads.') + (j.skipped_count ? ' ' + j.skipped_count + ' skipped: ' +
+        j.skipped.slice(0, 5).map(function (s) { return 'row ' + s.row + ' (' + s.why + ')'; }).join(', ') : '');
+      loadLeads();
+    }).catch(function (e) { msg.className = 'msg err'; msg.textContent = e.message; });
+  });
+  function parseCsv(text) {
+    var rows = [], row = [], cell = '', q = false;
+    text = text.replace(/^\uFEFF/, '');
+    for (var i = 0; i < text.length; i++) {
+      var ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell); rows.push(row); }
+    return rows;
+  }
+
+  // ------------------------------------------------------------ calling
+  function needsDispo() { return req && req.status === 'done' && req.connected && !req.disposition; }
+
+  function callLead(l) { startCall({ action: 'call', lead_id: l.id }); }
+  $('btnDial').addEventListener('click', function () {
+    var n = $('dialNum').value.replace(/\D/g, '');
+    if (n.length < 10) { alert('Enter a 10 digit mobile number.'); return; }
+    startCall({ action: 'call', phone: n });
+  });
+  $('btnAgain').addEventListener('click', function () {
+    if (!req) return;
+    startCall(req.lead_id ? { action: 'call', lead_id: req.lead_id } : { action: 'call', phone: req.phone });
+  });
+  $('btnClose').addEventListener('click', function () { clearReq(); });
+  $('btnCancel').addEventListener('click', function () {
+    if (!reqId) return;
+    api('POST', '/api/dial', { action: 'cancel', id: reqId }).then(pollReq).catch(function () { clearReq(); });
+  });
+
+  function startCall(body) {
+    if (needsDispo()) { alert('Fill the result of the last call first.'); return; }
+    if (req && (req.status === 'pending' || req.status === 'dialing')) { alert('A call is already in progress.'); return; }
+    if (!phoneOnline && !confirm('Your phone has not checked in for a few minutes. Send the call anyway?')) return;
+    api('POST', '/api/dial', body).then(function (j) {
+      reqId = j.id; store('set', REQ_KEY, String(reqId));
+      req = { id: j.id, status: 'pending', name: '', phone: body.phone || '' };
+      paint(); pollReq();
+    }).catch(function (e) { alert(e.message); });
+  }
+
+  function pollReq() {
+    clearTimeout(pollTimer);
+    if (!reqId) return;
+    api('GET', '/api/dial?id=' + reqId).then(function (j) {
+      req = j.request; paint();
+      if (req.status === 'pending' || req.status === 'dialing') pollTimer = setTimeout(pollReq, 2000);
+      else if (req.status === 'done') loadLeads();
+    }).catch(function (e) {
+      if (e.status === 404) clearReq(); else pollTimer = setTimeout(pollReq, 5000);
+    });
+  }
+
+  function clearReq() {
+    clearTimeout(pollTimer); reqId = 0; req = null; store('del', REQ_KEY); paint();
+  }
+
+  function paint() {
+    var on = !!req;
+    show($('idle'), !on); show($('active'), on);
+    if (!on) return;
+    var lead = leads.filter(function (l) { return l.id === req.lead_id; })[0];
+    $('cWho').textContent = req.name || (lead && lead.name) || 'Manual call';
+    $('cNum').textContent = fmtPhone(req.phone) + (lead && lead.pending_amount != null ? ' · pending ' + money(lead.pending_amount) : '');
+    var s = $('cState'), live = req.status === 'pending' || req.status === 'dialing';
+    var txt = STATE_TEXT[req.status] || req.status;
+    if (req.status === 'done') {
+      txt = req.connected ? 'Connected' + (req.duration_sec ? ' · ' + Math.floor(req.duration_sec / 60) + 'm ' + (req.duration_sec % 60) + 's' : '')
+        : 'Not connected (no answer / busy)';
+      if (req.disposition) txt += ' · Saved: ' + req.disposition;
+    } else if (req.message && !live) txt += ' — ' + req.message;
+    s.textContent = txt;
+    s.className = 'state ' + (live ? 'wait' : req.status === 'done' && req.connected ? 'ok' : 'no');
+    show($('cWaitBtns'), req.status === 'pending');
+    var dispo = needsDispo();
+    show($('fDispo'), dispo);
+    show($('cDoneBtns'), !live && !dispo);
+    if (dispo && !$('dOpts').children.length) buildDispo();
+  }
+
+  function buildDispo() {
+    $('dOpts').innerHTML = DISPOS.map(function (d) {
+      return '<label><input type="radio" name="dispo" value="' + d[0] + '"> ' + d[1] + '</label>';
+    }).join('');
+    $('dDateIn').min = today();
+  }
+  $('dOpts').addEventListener('change', function () {
+    var v = (document.querySelector('input[name=dispo]:checked') || {}).value;
+    show($('dDate'), v === 'will_pay'); show($('dAmt'), v === 'partial'); show($('dRight'), v === 'wrong_number');
+  });
+  $('fDispo').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var v = (document.querySelector('input[name=dispo]:checked') || {}).value;
+    var m = $('dMsg'); m.textContent = '';
+    if (!v) { m.textContent = 'Pick one option.'; return; }
+    var body = { action: 'dispo', id: reqId, disposition: v };
+    if (v === 'will_pay') { if (!$('dDateIn').value) { m.textContent = 'Pick the payment date.'; return; } body.promise_date = $('dDateIn').value; }
+    if (v === 'partial') { if (!(Number($('dAmtIn').value) > 0)) { m.textContent = 'Enter the amount paid.'; return; } body.amount = $('dAmtIn').value; }
+    if (v === 'wrong_number' && $('dRightIn').value.trim()) body.right_number = $('dRightIn').value;
+    $('btnDispo').disabled = true;
+    api('POST', '/api/dial', body).then(function () {
+      $('dOpts').innerHTML = ''; ['dDateIn', 'dAmtIn', 'dRightIn'].forEach(function (id) { $(id).value = ''; });
+      ['dDate', 'dAmt', 'dRight'].forEach(function (id) { show($(id), false); });
+      pollReq();
+    }).catch(function (e) { m.textContent = e.message; })
+      .then(function () { $('btnDispo').disabled = false; });
+  });
+
+  if (token) start(); else signOut('');
+})();
+</script>
+</body>
+</html>

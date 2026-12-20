@@ -144,6 +144,7 @@ final class Dispo {
         long from = Math.max(since(ctx), System.currentTimeMillis() - ASK_WITHIN_MS);
         List<long[]> windows = Tracking.windows(ctx);
         Set<String> dials = Tracking.dials(ctx);
+        Set<String> desk = Tracking.deskDials(ctx);
         Map<String, Answer> done = saved(ctx);
         CallRecord best = null;
         for (int i = 0; i < rows.size(); i++) {
@@ -151,7 +152,8 @@ final class Dispo {
             if (r.dateMillis < from || r.durationSec <= 0
                     || !CsvCore.callCategory(r.type).equals("outgoing")
                     || !Tracking.covers(windows, r.dateMillis) || !Tracking.dialedFromApp(dials, r)
-                    || done.containsKey(Tracking.callId(r))) {
+                    || done.containsKey(Tracking.callId(r))
+                    || Tracking.dialedFromApp(desk, r)) {
                 continue;
             }
             if (best == null || r.dateMillis > best.dateMillis) {

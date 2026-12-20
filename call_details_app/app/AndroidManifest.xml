@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.calldetails.app"
-    android:versionCode="9"
-    android:versionName="5.3">
+    android:versionCode="10"
+    android:versionName="5.4">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -19,10 +19,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- v5: install updates downloaded from the company server (the agent confirms each one) -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- The automatic 8 pm upload is still switched off. To bring it back,
-         restore this permission and the ensureScheduled() call in MainActivity.
+    <!-- v5.4 "Desktop calls": a foreground service that places calls asked for on
+         the desktop page, its notifications, and staying awake while it waits.
+         (The automatic 8 pm upload stays off: that needs ensureScheduled() in
+         MainActivity, not just this permission.) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature
         android:name="android.hardware.telephony"
@@ -76,6 +81,25 @@
             android:name=".AutoUploadService"
             android:exported="true"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- v5.4: places calls the agent asks for on the desktop page. -->
+        <service
+            android:name=".DeskCallService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Places calls the signed-in agent starts from their own desktop page" />
+        </service>
+
+        <!-- Opened from the "Tap to call" notification. -->
+        <activity
+            android:name=".DeskCallActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <provider
             android:name=".CsvProvider"

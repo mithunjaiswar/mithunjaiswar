@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
     private static final int REQ_CREATE_DOC = 200;
     private static final int REQ_CALL = 101;
     private static final int REQ_TRACK = 102;
+    private static final int REQ_DESK = 103;
     private static final int PREVIEW_ROWS = 10;
     private static final String PREFS = "call_details_prefs";
 
@@ -90,6 +91,8 @@ public class MainActivity extends Activity {
     /** True while the tracking permission prompt is open: no warnings then. */
     private boolean askingPerms;
     private Switch switchTrack;
+    private Switch switchDesk;
+    private TextView txtDesk;
     private TextView txtTrack;
     private EditText editDial;
     private Spinner spinnerCallSim;
@@ -175,6 +178,8 @@ public class MainActivity extends Activity {
         txtUpdate = (TextView) findViewById(R.id.txtUpdate);
         btnUpdate = (Button) findViewById(R.id.btnUpdate);
         switchTrack = (Switch) findViewById(R.id.switchTrack);
+        switchDesk = (Switch) findViewById(R.id.switchDesk);
+        txtDesk = (TextView) findViewById(R.id.txtDesk);
         txtTrack = (TextView) findViewById(R.id.txtTrack);
         editDial = (EditText) findViewById(R.id.editDial);
         spinnerCallSim = (Spinner) findViewById(R.id.spinnerCallSim);
@@ -307,6 +312,11 @@ public class MainActivity extends Activity {
         }
         loadCallSims();
         refreshTrackUi(null);
+        if (!oldData && DeskCalls.isOn(this)) {
+            // Started from here because Android 12+ will not start it from the background.
+            DeskCallService.start(this);
+        }
+        refreshDeskUi();
         if (Tracking.isOn(this)) {
             AutoUploadService.scheduleTracking(this);
             // ON means everything is automatic: if a permission was taken away
@@ -540,6 +550,9 @@ public class MainActivity extends Activity {
                     Toast.makeText(MainActivity.this, "Tracking ON", Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(MainActivity.this, "Tracking OFF", Toast.LENGTH_SHORT).show();
+                    if (DeskCalls.isOn(MainActivity.this)) {
+                        setDesk(false);
+                    }
                 }
                 refreshTrackUi(null);
                 // One last round for calls made before it was switched off.
@@ -551,11 +564,109 @@ public class MainActivity extends Activity {
                 placeCall();
             }
         });
+        switchDesk.setChecked(DeskCalls.isOn(this));
+        switchDesk.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            public void onCheckedChanged(CompoundButton b, boolean on) {
+                if (on == DeskCalls.isOn(MainActivity.this)) {
+                    return;
+                }
+                if (on) {
+                    turnDeskOn();
+                } else {
+                    setDesk(false);
+                }
+            }
+        });
         btnIncoming.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 showIncomingPicker();
             }
         });
+    }
+
+    // ------------------------------------------------------- desktop calls (v5.4)
+
+    private String[] deskPermissionsMissing() {
+        List<String> need = new ArrayList<String>();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            List<String> all = new ArrayList<String>();
+            all.add(android.Manifest.permission.CALL_PHONE);
+            all.add(android.Manifest.permission.READ_PHONE_STATE);
+            all.add(android.Manifest.permission.READ_CALL_LOG);
+            if (Build.VERSION.SDK_INT >= 33) {
+                all.add("android.permission.POST_NOTIFICATIONS");
+            }
+            for (int i = 0; i < all.size(); i++) {
+                if (checkSelfPermission(all.get(i)) != PackageManager.PERMISSION_GRANTED) {
+                    need.add(all.get(i));
+                }
+            }
+        }
+        return need.toArray(new String[need.size()]);
+    }
+
+    private void turnDeskOn() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) {
+            Toast.makeText(this, "Desktop calls need Android 6 or newer.", Toast.LENGTH_LONG).show();
+            switchDesk.setChecked(false);
+            return;
+        }
+        if (!Tracking.isOn(this)) {
+            // Calls only count while tracking is on.
+            Toast.makeText(this, "Switch Tracking on first, then Desktop calls.", Toast.LENGTH_LONG).show();
+            switchDesk.setChecked(false);
+            return;
+        }
+        String[] need = deskPermissionsMissing();
+        if (need.length > 0) {
+            requestPermissions(need, REQ_DESK);
+            return;
+        }
+        setDesk(true);
+        askBatteryExemption();
+    }
+
+    private void setDesk(boolean on) {
+        DeskCalls.setOn(this, on);
+        if (on) {
+            DeskCalls.setStatus(this, "Starting…");
+            DeskCallService.start(this);
+            Toast.makeText(this, "Desktop calls ON", Toast.LENGTH_SHORT).show();
+        } else {
+            DeskCallService.stop(this);
+            Toast.makeText(this, "Desktop calls OFF", Toast.LENGTH_SHORT).show();
+        }
+        if (switchDesk.isChecked() != on) {
+            switchDesk.setChecked(on);
+        }
+        refreshDeskUi();
+    }
+
+    /** Without this, many phones stop the app from checking while the screen is off. */
+    private void askBatteryExemption() {
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                Intent i = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            }
+        } catch (Throwable ignored) {
+            // not offered on this phone
+        }
+    }
+
+    private void refreshDeskUi() {
+        if (txtDesk == null) {
+            return;
+        }
+        if (DeskCalls.isOn(this)) {
+            String st = DeskCalls.status(this);
+            txtDesk.setText("On. Press Call on the desktop page and this phone dials."
+                    + (st.isEmpty() ? "" : "\n" + st));
+        } else {
+            txtDesk.setText(R.string.desk_off_note);
+        }
     }
 
     private void askTrackingPermissions() {
@@ -1138,6 +1249,20 @@ public class MainActivity extends Activity {
             simsLoaded = false;
             reload();
             syncTracked();
+            return;
+        }
+        if (requestCode == REQ_DESK) {
+            if (deskPermissionsMissing().length == 0
+                    || (Build.VERSION.SDK_INT >= 33 && deskPermissionsMissing().length == 1
+                    && deskPermissionsMissing()[0].equals("android.permission.POST_NOTIFICATIONS"))) {
+                // Notifications refused still works: the service just has no visible note.
+                setDesk(true);
+                askBatteryExemption();
+            } else {
+                switchDesk.setChecked(false);
+                Toast.makeText(this, "Desktop calls need the Phone and Call log permissions.",
+                        Toast.LENGTH_LONG).show();
+            }
             return;
         }
         if (requestCode == REQ_PERMS) {

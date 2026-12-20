@@ -66,6 +66,33 @@ final class Dialer {
         return sb.toString();
     }
 
+    /** The SIM the agent last called from in the app, or null to let the phone choose. */
+    static Sim workSim(Context ctx) {
+        String id = Tracking.workSim(ctx);
+        List<Sim> all = sims(ctx);
+        for (int i = 0; i < all.size(); i++) {
+            if (!id.isEmpty() && id.equals(all.get(i).id)) {
+                return all.get(i);
+            }
+        }
+        return all.size() == 1 ? all.get(0) : null;
+    }
+
+    /**
+     * Places the call without an Activity, through Telecom, so a background
+     * service can do it. Needs CALL_PHONE and Android 6+.
+     */
+    static void callInBackground(Context ctx, String number, Sim sim) {
+        Uri uri = Uri.fromParts("tel", number, null);
+        TelecomManager tm = (TelecomManager) ctx.getSystemService(Context.TELECOM_SERVICE);
+        Bundle extras = new Bundle();
+        if (sim != null) {
+            extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE,
+                    (PhoneAccountHandle) sim.handle);
+        }
+        tm.placeCall(uri, extras);
+    }
+
     /** Needs CALL_PHONE. sim may be null to let the phone choose. */
     static void call(Activity a, String number, Sim sim) {
         Uri uri = Uri.fromParts("tel", number, null);

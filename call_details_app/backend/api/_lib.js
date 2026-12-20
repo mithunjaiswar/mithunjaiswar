@@ -162,12 +162,12 @@ export function ensureSchema() {
       // Cheap check first: the alters below take a lock even when they do nothing.
       const have = await sql`
         select (select count(*)::int from information_schema.columns
-                 where table_name = 'users' and column_name in ('pin_hash', 'failed_logins', 'locked_until'))
+                 where table_name = 'users' and column_name in ('pin_hash', 'failed_logins', 'locked_until', 'desktop_seen_at'))
              + (select count(*)::int from information_schema.columns
                  where table_name = 'calls' and column_name in ('tracked', 'sheet_synced_at'))
              + (select count(*)::int from information_schema.tables
-                 where table_name in ('recordings', 'app_settings', 'dispositions')) as n`;
-      if (have[0] && have[0].n === 8) return;
+                 where table_name in ('recordings', 'app_settings', 'dispositions', 'leads', 'call_requests')) as n`;
+      if (have[0] && have[0].n === 11) return;
       await sql.raw('alter table users add column if not exists pin_hash text');
       await sql.raw('alter table users add column if not exists failed_logins integer not null default 0');
       await sql.raw('alter table users add column if not exists locked_until timestamptz');
@@ -201,6 +201,39 @@ export function ensureSchema() {
           created_at   timestamptz not null default now(),
           updated_at   timestamptz not null default now())`);
       await sql.raw('create index if not exists dispositions_user_idx on dispositions (user_id)');
+      // Desktop dashboard (v5.4): leads to call, and calls asked for from the desktop.
+      await sql.raw('alter table users add column if not exists desktop_seen_at timestamptz');
+      await sql.raw(`create table if not exists leads (
+          id               bigserial   primary key,
+          user_id          integer     not null references users (id) on delete cascade,
+          phone            text        not null,
+          name             text,
+          city             text,
+          pending_amount   numeric(12, 2),
+          notes            text,
+          follow_up        date,
+          last_disposition text,
+          last_call_at     timestamptz,
+          calls_count      integer     not null default 0,
+          created_by       integer,
+          created_at       timestamptz not null default now(),
+          updated_at       timestamptz not null default now(),
+          unique (user_id, phone))`);
+      await sql.raw(`create table if not exists call_requests (
+          id           bigserial   primary key,
+          user_id      integer     not null references users (id) on delete cascade,
+          lead_id      bigint      references leads (id) on delete set null,
+          phone        text        not null,
+          name         text,
+          status       text        not null default 'pending',
+          message      text,
+          call_key     text,
+          connected    boolean,
+          duration_sec integer,
+          created_at   timestamptz not null default now(),
+          picked_at    timestamptz,
+          done_at      timestamptz)`);
+      await sql.raw('create index if not exists call_requests_user_idx on call_requests (user_id, id desc)');
     })().catch((e) => { schemaReady = null; throw e; });
   }
   return schemaReady;

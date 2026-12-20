@@ -164,6 +164,19 @@ final class Tracking {
         p(ctx).edit().putStringSet(K_DIALS, s).apply();
     }
 
+    private static final String K_DESK = "desk_dials";
+
+    /** A call the desktop asked for: its result is filled on the desktop, not here. */
+    static void addDeskDial(Context ctx, String number) {
+        Set<String> s = cleanOld(new HashSet<String>(p(ctx).getStringSet(K_DESK, new HashSet<String>())));
+        s.add(last10(number) + ":" + System.currentTimeMillis());
+        p(ctx).edit().putStringSet(K_DESK, s).apply();
+    }
+
+    static Set<String> deskDials(Context ctx) {
+        return new HashSet<String>(p(ctx).getStringSet(K_DESK, new HashSet<String>()));
+    }
+
     static Set<String> dials(Context ctx) {
         return new HashSet<String>(p(ctx).getStringSet(K_DIALS, new HashSet<String>()));
     }

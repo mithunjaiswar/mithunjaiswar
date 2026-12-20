@@ -226,6 +226,37 @@ final class TrackSync {
         return done.ok() ? "done" : "Recording upload failed: " + done.message;
     }
 
+    /**
+     * The first outgoing call to this number placed at or after from, with the
+     * local number filled in exactly as the upload does it, so key() matches the
+     * row the server receives. Null when the log has no such call yet.
+     */
+    static CallRecord findOutgoing(Context ctx, String number, long from) {
+        if (!callLogAllowed(ctx)) {
+            return null;
+        }
+        Session session = Session.load(ctx);
+        List<SimInfo> sims = SimResolver.loadSims(ctx);
+        if (sims.isEmpty()) {
+            sims.add(new SimInfo());
+        }
+        List<CallRecord> rows = CallLogReader.read(ctx, from, Long.MAX_VALUE, sims);
+        SimMatcher.applyProfile(rows, sims, session.profile(), SimResolver.line1Number(ctx));
+        String n = Tracking.last10(number);
+        CallRecord best = null;
+        for (int i = 0; i < rows.size(); i++) {
+            CallRecord r = rows.get(i);
+            if (r.dateMillis < from || !CsvCore.callCategory(r.type).equals("outgoing")
+                    || !Tracking.last10(r.number).equals(n)) {
+                continue;
+            }
+            if (best == null || r.dateMillis < best.dateMillis) {
+                best = r;
+            }
+        }
+        return best;
+    }
+
     static String key(CallRecord r) {
         return CallJson.callKey(r, r.myNumber == null ? "" : r.myNumber.trim());
     }

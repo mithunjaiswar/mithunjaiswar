@@ -1,9 +1,9 @@
 {
-  "version_code": 9,
-  "version_name": "5.3",
-  "apk_url": "/call-details-logs-v5.3.apk",
-  "sha256": "7411dfc96db990feb5018f653625fd3a160fbae6ad68f2cf3562200c4f359f6e",
-  "size": 133881,
-  "notes": "After each connected call from the app, pick how it went: will pay (with date), Own Now, DTO, partial payment (amount) or wrong number.",
-  "published_at": "2026-12-19T06:20:20.678Z"
+  "version_code": 10,
+  "version_name": "5.4",
+  "apk_url": "/call-details-logs-v5.4.apk",
+  "sha256": "37ca79442e6cc8b06d5b0e6a4d00a193bb671731851ce2456ef9496c78cba918",
+  "size": 137977,
+  "notes": "Desktop calls: press Call on the desktop page and this phone dials",
+  "published_at": "2026-12-20T06:56:25.357Z"
 }
