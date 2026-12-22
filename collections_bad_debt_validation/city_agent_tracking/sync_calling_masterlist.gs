@@ -175,7 +175,8 @@ function syncHyderabadCallingMasterlist() {
 
   // Current (latest) week only.
   const wkKey = v => (v instanceof Date) ? Utilities.formatDate(v, 'Asia/Kolkata', 'yyyy-MM-dd') : clean(v);
-  const curWeek = sourceRows.map(r => wkKey(r[iWeek])).filter(Boolean).sort().pop();
+  // 22-Dec: skip the "Week (Mon)" header text of the last-week block (raw_v2 row 15001); only dates count.
+  const curWeek = sourceRows.map(r => wkKey(r[iWeek])).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().pop();
   const refreshDate = refreshTime.slice(0, 10);
 
   function mapSourceRow(row) {

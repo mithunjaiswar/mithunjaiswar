@@ -195,7 +195,9 @@ function readSource_(ss) {
 
   const wkKey = v => (v instanceof Date) ? Utilities.formatDate(v, 'Asia/Kolkata', 'yyyy-MM-dd') : clean_(v);
   const iWeek = idx['Week (Mon)'];
-  const curWeek = rows.map(r => wkKey(r[iWeek])).filter(Boolean).sort().pop();
+  // 22-Dec: raw_v2 row 15001 has the last-week header text "Week (Mon)". As text it sorts after any date,
+  //   so it was picked as the current week. Only real dates (yyyy-MM-dd) count now.
+  const curWeek = rows.map(r => wkKey(r[iWeek])).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().pop();
   const refreshTime = clean_(source.getRange(CFG.SRC_FIRST_ROW, 2).getDisplayValue()); // raw_v2!B4
   return { idx, rows, curWeek, refreshTime, refreshDate: refreshTime.slice(0, 10), wkKey };
 }
