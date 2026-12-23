@@ -10,3 +10,5 @@
 - Add as `doing` when work starts, `update` to `done` with doneDate when finished (read the doc first for ifVersion).
 - Open follow-ups found during work go in as `todo`. The user adds pipeline items from the page.
 - Use IST (UTC+5:30) for date and time.
+- Reminders are NOT tasks. Things the user will do themselves later ("remind", "main baad m karunga", e.g. sharing a sheet)
+  go in db collection `reminders`: path `reminders/r<YYYYMMDD>-<short-slug>`, fields title, date, time (IST), by.
