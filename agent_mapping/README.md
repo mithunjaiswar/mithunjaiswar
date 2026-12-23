@@ -41,3 +41,7 @@ When the user says "agent mapping", continue from here.
 - Team is now a direct formula: Kolkata = ALL; Mumbai/Pune Leasing, DTO, Own Now = CORE; else the product.
 - Week_Allocations P,Q,T,V and Active_Pilots U,V,Y read 'City_agent - [Manual]' (B3:B, S3:S, Y3:Y, Z3:Z, AA3:AA, AE3:AE, A3:A, F3:F).
 - Check after the move: totals same as before (485 / 277 / 208, 0 "No agent in team").
+
+## 23-Dec: daily view in City_agent - [Manual]
+- Removed AH:BA (product split and city summary). Y:AG kept (Week_Allocations and Active_Pilots read them).
+- AH1:AP: this week Mon-Sun. AI2 = TODAY()-WEEKDAY(TODAY(),3) (Monday), next days +1. Rows 3+: COUNTIFS(Week_Allocations!U = agent B, Week_Allocations!A = that day). AP = week total, row 1 = day totals.
