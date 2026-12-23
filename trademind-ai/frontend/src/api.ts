@@ -50,9 +50,9 @@ export function useApi(path: string | null, opt: { every?: number; stale?: numbe
   const { space } = useUI();
   return useQuery<Any, ApiError>({ queryKey: [space, path], queryFn: () => api(path!), enabled: !!path, refetchInterval: opt.every, ...(opt.stale ? { staleTime: opt.stale } : {}) });
 }
-export function useAct<T = Any>(fn: (x: T) => Promise<Any>, done?: (r: Any, x: T) => void) {
+export function useAct<T = Any>(fn: (x: T) => Promise<Any>, done?: (r: Any, x: T) => void, gone?: string) {
   const q = useQueryClient();
-  return useMutation<Any, ApiError, T>({ mutationFn: fn, onSuccess: (r, x) => { q.invalidateQueries(); done?.(r, x); } });
+  return useMutation<Any, ApiError, T>({ mutationFn: fn, onSuccess: (r, x) => { q.invalidateQueries({ predicate: (k) => !gone || !k.queryKey.some((v) => typeof v === "string" && v.startsWith(gone)) }); done?.(r, x); } });
 }
 export async function download(path: string, name: string, o: Any = {}) {
   const b = await api(path, { ...o, raw: true });

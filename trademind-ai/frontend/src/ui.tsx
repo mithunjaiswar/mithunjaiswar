@@ -175,7 +175,7 @@ export function Confirm({ text, onYes, onClose, yes = "Delete", busy, error }: {
 }
 export function Del({ path, what }: { path: string; what: string }) {
   const [open, setOpen] = useState(false);
-  const m = useAct(() => api(path, { method: "DELETE" }), () => setOpen(false));
+  const m = useAct(() => api(path, { method: "DELETE" }), () => setOpen(false), path);
   return <><Btn kind="bare" aria-label={`Delete ${what}`} title="Delete" className="!px-2" onClick={(e: Any) => { e.stopPropagation(); setOpen(true); }}><X size={15} /></Btn>{open && <Confirm text={`${what} delete karein? Ye wapas nahi aayega.`} onClose={() => setOpen(false)} onYes={() => m.mutate(0)} busy={m.isPending} error={m.error} />}</>;
 }
 

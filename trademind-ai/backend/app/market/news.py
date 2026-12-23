@@ -14,6 +14,7 @@ from sqlalchemy import delete, select
 from ..db import SessionLocal
 from ..models import Instrument, News
 from . import nse
+from .calendar import now_ist
 
 FEEDS = [
     ("NSE announcements", True, nse.BASE + "/content/RSS/Online_announcements.xml"),
@@ -134,7 +135,7 @@ def update() -> str:
         by = {norm(i.name): i for i in ins}
         names = sorted(((norm(i.name), i) for i in ins if i.nifty500 and len(norm(i.name)) >= 6), key=lambda x: -len(x[0]))
         seen = set(db.scalars(select(News.key)))
-        now = datetime.utcnow() + timedelta(hours=5, minutes=30)
+        now = now_ist().replace(tzinfo=None)
         for src, official, url in FEEDS:
             try:
                 r = httpx.get(url, headers=nse.UA, timeout=40, follow_redirects=True)

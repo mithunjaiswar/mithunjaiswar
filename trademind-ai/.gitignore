@@ -7,5 +7,5 @@ __pycache__/
 .ruff_cache/
 node_modules/
 dist/
-*.tmb
+*.tmbackup
 e2e/out/

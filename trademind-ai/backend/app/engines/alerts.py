@@ -8,7 +8,7 @@ from email.message import EmailMessage
 import httpx
 from sqlalchemy import select
 
-from ..market import live
+from ..market import live, store
 from ..market.calendar import now_ist
 from ..models import Alert, CorpAction, MarketEvent, News, Notification, PaperAccount
 from . import scanner
@@ -104,7 +104,7 @@ def evaluate(ctx) -> int:
         x["news"][n.symbol] = n
     for e in db.scalars(select(MarketEvent).where(MarketEvent.symbol.in_(syms), MarketEvent.kind == "board", MarketEvent.date >= now.date(), MarketEvent.date <= now.date() + timedelta(days=3)).order_by(MarketEvent.date.desc())):
         x["board"][e.symbol] = e
-    for c in db.scalars(select(CorpAction).where(CorpAction.symbol.in_(syms), CorpAction.kind == "dividend", CorpAction.ex_date >= now.date())):
+    for c in store.dividends(db, CorpAction.symbol.in_(syms), CorpAction.ex_date >= now.date()):
         x["div"][c.symbol] = c
     if any(a.kind in ("portfolio_loss", "concentration") for a in al):
         o = service.portfolio(ctx)

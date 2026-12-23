@@ -17,7 +17,7 @@ CHILD = [PaperOrder, PaperPosition, PaperEquity]
 
 
 def _key(pw, salt):
-    return Fernet(base64.urlsafe_b64encode(hashlib.scrypt(pw.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 2**20)))
+    return Fernet(base64.urlsafe_b64encode(hashlib.scrypt(pw.encode(), salt=salt, n=2**15, r=8, p=1, maxmem=64 * 2**20, dklen=32)))
 
 
 def _ser(v):
