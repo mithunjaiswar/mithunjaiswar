@@ -10,7 +10,7 @@ When the user says "agent mapping", continue from here.
   - row 81 = week.sql -> Week_Allocations!A1 (range L5000), daily 7 + 9 AM
 
 ## Tabs (in main sheet)
-- Mapping_Logic: steps, city rules, status meanings, daily process. TEAM TABLE in H1:K36 (Key City|Product -> Team).
+- Mapping_Logic: 3 rules + one row per city (teams, special rule). Text only; no formula reads it (since 23-Dec).
 - Active_Pilots: A:Q SQL data (active pilots till yesterday). R:Y formulas:
   R Team, S Current Agent ID (21th_week col J -> collection_driver_agent_Tabel col F), T Mapped From,
   U Current Agent, V Agent Status, W Allocated This Week, X Final Agent, Y Final Agent ID.
@@ -20,7 +20,7 @@ When the user says "agent mapping", continue from here.
   Q Status (Same agent / New mapping / New - old agent not in list / not active / other city / EIP/EV mix),
   R Split Group (City|Team, Bangalore adds |SD bucket), S Rank (alloc time order), T New Agent (round robin),
   U Final Agent, V Final Agent ID.
-- Agent_Count: A:H agent list from 'City_agent - [Manual]' (A,B,C,F,S), Team, Pool flag.
+- Agent_Count: removed 23-Dec. Its helper columns now live in 'City_agent - [Manual]' Y:AL (Team, City|Team, Gets new pilots, Last week pilots, Score, Load rank, Pool key, New this week, Total final, EIP/EV/LEASING/DTO/OWN NOW) and the city summary in AN1:BA10.
   I = last week pilots (COUNTIF 21th_week J), J load rank, K pool key, L new this week, M total final,
   N:R per product, S score. City summary U1:AH10.
 
@@ -35,3 +35,9 @@ When the user says "agent mapping", continue from here.
 - Active 11,547, all mapped, 0 missing; 232 with inactive / not-in-list agent (flagged only).
 - Week allocations 485: same agent 277, new mapping 208. Verified against Python.
 - Chennai EIP has no active agent (Suriya On Resignation).
+
+## 23-Dec change
+- Mapping_Logic's team table had been removed, so Week_Allocations!M and Active_Pilots!R showed "Check team" and new pilots got "No agent in team".
+- Team is now a direct formula: Kolkata = ALL; Mumbai/Pune Leasing, DTO, Own Now = CORE; else the product.
+- Week_Allocations P,Q,T,V and Active_Pilots U,V,Y read 'City_agent - [Manual]' (B3:B, S3:S, Y3:Y, Z3:Z, AA3:AA, AE3:AE, A3:A, F3:F).
+- Check after the move: totals same as before (485 / 277 / 208, 0 "No agent in team").
