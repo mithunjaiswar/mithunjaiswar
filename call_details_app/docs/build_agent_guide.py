@@ -33,9 +33,9 @@ s+=[P('2. Install the app (Android phone)',H2),steps([
  'Open the app <b>Call Details</b>.'])]
 s+=[P('3. Sign in',H2),steps([
  '<b>Mobile number</b>: your own 10-digit mobile number (the one given to your team lead).',
- '<b>PIN</b>: the <b>last 4 digits of your mobile number</b>. Example: mobile 98765 43210 &gt; PIN <b>3210</b>.',
+ '<b>PIN</b>: your own 4-digit PIN. Your team lead will give it to you. Keep it secret.',
  'You sign in only once. The phone stays signed in.']),
- P('Wrong PIN 5 times locks the login for some time. Ask your team lead to get it reset.',SM)]
+ P('Wrong PIN 5 times locks the login for 15 minutes. Forgot the PIN? Ask your team lead to get it reset.',SM)]
 s+=[P('4. Allow permissions',H2),P('When the app asks, tap <b>Allow</b> for everything: Phone, Call logs, Contacts, Notifications, and Music and audio / Files. Without these the app cannot see your calls or find the recording.'),
  P('If you tapped "Don\'t allow" by mistake: Settings &gt; Apps &gt; Call Details Logs &gt; Permissions &gt; allow all.',SM)]
 s+=[P('5. Switch Tracking ON',H2),P('On the main screen switch <b>Tracking</b> ON. The line under it says: "On. Calls you make with the Call button below are uploaded automatically, with their recording." Keep it ON during your working hours.'),
@@ -73,12 +73,12 @@ s+=[P('10. Calling from the desktop (laptop / computer)',H2),steps([
  P('Desktop calls are saved and recorded exactly like calls made from the app.',SM)]
 s+=[P('11. Updates',H2),P('When a new version is out, the app shows <b>Update available</b>. Tap <b>Update</b> and install. Always use the latest version.')]
 s+=[P('12. Problems and fixes',H2),grid([['Problem','What to do'],
- ['"Wrong PIN" or locked','PIN = last 4 digits of your mobile. If still locked, ask your team lead to reset.'],
+ ['"Wrong PIN", locked or forgot PIN','Wait 15 minutes and try again with the PIN your team lead gave you. Still not working: ask your team lead to reset it.'],
  ['Calls not showing on admin page','Check Tracking is ON, you used the app\'s Call button, and the phone has internet. Open the app once to push pending calls.'],
  ['"Call recording not found"','Turn on auto call recording in the phone dialer (section 6), then tap "It is ON".'],
  ['Desktop says phone offline','Open the phone app, keep Tracking and Desktop calls ON, check internet. Do not force stop the app.'],
  ['App stops in background','Settings &gt; Apps &gt; Call Details Logs &gt; Battery &gt; Unrestricted / No restrictions.'],
- ['Changed phone or SIM','Install the app on the new phone and sign in again with the same mobile + PIN.']],[55*mm,115*mm])]
+ ['Changed phone or SIM','Install the app on the new phone and sign in again with the same mobile + PIN. If the mobile number changed, tell your team lead first.']],[55*mm,115*mm])]
 s+=[P('13. Do and Don\'t',H2),grid([['Do','Don\'t'],
  ['Keep Tracking ON in working hours','Don\'t call drivers from the normal dialer'],
  ['Use the app / desktop Call button for every work call','Don\'t turn off auto call recording'],
