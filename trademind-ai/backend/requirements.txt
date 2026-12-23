@@ -1,0 +1,15 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+psycopg[binary]
+pandas
+numpy
+httpx
+cryptography
+apscheduler
+anthropic>=1
+openpyxl
+python-multipart
+defusedxml
+segno
+pytest

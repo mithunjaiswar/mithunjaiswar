@@ -1,0 +1,44 @@
+@import "tailwindcss";
+@import "react-grid-layout/css/styles.css";
+@custom-variant dark (&:where([data-theme="dark"] *));
+
+:root {
+  --bg: #080d16; --side: #0d1421; --card: #111a2b; --raise: #18233a; --line: #1f2c44; --ink: #f1f5f9; --mute: #94a3b8;
+  --pri: #3b82f6; --pri-ink: #6ea8ff; --up: #22c55e; --down: #ef4444; --warn: #f59e0b; --btn: #2563eb; color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: #f3f5f9; --side: #ffffff; --card: #ffffff; --raise: #eef2f8; --line: #dde3ed; --ink: #0f172a; --mute: #51607a;
+  --pri: #2563eb; --pri-ink: #1d4ed8; --up: #15803d; --down: #dc2626; --warn: #b45309; --btn: #2563eb; color-scheme: light;
+}
+@theme inline {
+  --color-bg: var(--bg); --color-side: var(--side); --color-card: var(--card); --color-raise: var(--raise); --color-line: var(--line);
+  --color-ink: var(--ink); --color-mute: var(--mute); --color-pri: var(--pri); --color-pri-ink: var(--pri-ink); --color-up: var(--up);
+  --color-down: var(--down); --color-warn: var(--warn); --color-btn: var(--btn);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); font-size: 14px; line-height: 1.5; overflow-x: hidden; }
+button, [role="button"], a, summary { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+:focus-visible { outline: 2px solid var(--pri); outline-offset: 2px; }
+.num { font-variant-numeric: tabular-nums; }
+.field { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: var(--ink); min-height: 38px; }
+.field::placeholder { color: var(--mute); opacity: .8; }
+input[type="checkbox"] { accent-color: var(--btn); width: 16px; height: 16px; }
+table.t { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.t th { text-align: left; color: var(--mute); font-weight: 500; font-size: 12px; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; position: sticky; top: 0; background: var(--card); z-index: 1; }
+table.t td { padding: 9px 10px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); vertical-align: middle; }
+table.t tr:last-child td { border-bottom: 0; }
+table.t tbody tr:hover td { background: color-mix(in srgb, var(--raise) 55%, transparent); }
+table.t .r { text-align: right; }
+.scroll { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.react-grid-item.react-grid-placeholder { background: var(--pri); opacity: .18; border-radius: 12px; }
+.react-grid-item > .react-resizable-handle::after { border-color: var(--mute); }
+.chartbox:fullscreen { background: var(--card); padding: 20px; display: flex; flex-direction: column; }
+@keyframes pulse2 { 50% { opacity: .45; } }
+.skel { background: var(--raise); border-radius: 8px; animation: pulse2 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+@media print {
+  :root { --bg: #fff; --card: #fff; --raise: #f3f5f9; --line: #cbd5e1; --ink: #0f172a; --mute: #475569; --up: #15803d; --down: #b91c1c; }
+  .noprint { display: none !important; } main { padding: 0 !important; margin: 0 !important; } section { break-inside: avoid; }
+}
