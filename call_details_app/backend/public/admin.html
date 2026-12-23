@@ -119,7 +119,7 @@
       </div>
       <div class="stats" id="stats"></div>
       <div class="tablewrap"><table>
-        <thead><tr><th>Name</th><th>Mobile</th><th>Agent ID</th><th>Email</th><th>PIN</th><th>Status</th><th>Calls</th><th>Last call</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Mobile</th><th>Agent ID</th><th>Email</th><th>PIN</th><th>Status</th><th>Calls</th><th title="Connected tracked calls in the last 7 days that have a recording on Drive">Recordings (7 days)</th><th>Last call</th><th></th></tr></thead>
         <tbody id="rows"></tbody>
       </table></div>
     </section>
@@ -285,6 +285,13 @@
     var noPin = active.filter(function (u) { return !u.has_pin; }).length;
     var noPhone = active.filter(function (u) { return !digits(u.phone_number) || digits(u.phone_number).length !== 10; }).length;
     $('stats').textContent = active.length + ' active · ' + noPin + ' without PIN (cannot sign in to v4) · ' + noPhone + ' without a valid mobile number · showing ' + list.length;
+    function recCell(u) {
+      var t = u.tracked_7d || 0, r = u.recordings_7d || 0;
+      if (!t) return '<span class="tag off">No tracked calls</span>';
+      var cls = r >= t ? 'ok' : (r === 0 ? 'no' : 'warn');
+      return '<span class="tag ' + cls + '">' + r + ' / ' + t + '</span>' +
+        (r === 0 ? ' <span class="tag no">Recording OFF?</span>' : '');
+    }
     $('rows').innerHTML = list.map(function (u) {
       var i = users.indexOf(u);
       var pin = u.has_pin ? '<span class="tag ok">Set</span>' : '<span class="tag no">Not set</span>';
@@ -295,11 +302,11 @@
       var email = /@phone\.local$/.test(u.email || '') ? '' : u.email;
       return '<tr><td>' + esc(u.name) + '</td><td>' + esc(u.phone_number) + '</td><td>' + esc(u.agent_id) +
         '</td><td>' + esc(email) + '</td><td>' + pin + '</td><td>' + st + '</td><td>' + esc(u.calls) +
-        '</td><td>' + esc(fmt(u.last_call)) + '</td><td class="actions">' +
+        '</td><td>' + recCell(u) + '</td><td>' + esc(fmt(u.last_call)) + '</td><td class="actions">' +
         '<button data-a="edit" data-i="' + i + '">Edit / PIN</button>' +
         (u.is_active ? '<button class="danger" data-a="off" data-i="' + i + '">Remove</button>'
                      : '<button data-a="on" data-i="' + i + '">Restore</button>') + '</td></tr>';
-    }).join('') || '<tr><td colspan="9" class="stats">Nobody matches.</td></tr>';
+    }).join('') || '<tr><td colspan="10" class="stats">Nobody matches.</td></tr>';
   }
 
   $('rows').onclick = function (e) {

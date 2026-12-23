@@ -1,9 +1,9 @@
 {
-  "version_code": 10,
-  "version_name": "5.4",
-  "apk_url": "/call-details-logs-v5.4.apk",
-  "sha256": "37ca79442e6cc8b06d5b0e6a4d00a193bb671731851ce2456ef9496c78cba918",
-  "size": 137977,
-  "notes": "Desktop calls: press Call on the desktop page and this phone dials",
-  "published_at": "2026-12-20T06:56:25.357Z"
+  "version_code": 11,
+  "version_name": "5.5",
+  "apk_url": "/call-details-logs-v5.5.apk",
+  "sha256": "35112397ab40bb1145d382c9115887e35b41ab64fb62c8de820e606668e85e25",
+  "size": 142073,
+  "notes": "Recording check: setup screen to turn on phone call recording, warning when a call has no recording",
+  "published_at": "2026-12-23T05:30:55.381Z"
 }

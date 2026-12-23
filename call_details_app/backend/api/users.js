@@ -25,7 +25,13 @@ async function list(res) {
            created_at,
            (select count(*)::int from calls c where c.user_id = users.id) as calls,
            (select count(*)::int from device_tokens t
-             where t.user_id = users.id and t.revoked = false) as devices
+             where t.user_id = users.id and t.revoked = false) as devices,
+           (select count(*)::int from calls c
+             where c.user_id = users.id and c.tracked and c.call_duration > 0
+               and c.call_at > now() - interval '7 days') as tracked_7d,
+           (select count(*)::int from recordings r join calls c using (call_key)
+             where r.user_id = users.id and r.status = 'uploaded'
+               and c.call_at > now() - interval '7 days') as recordings_7d
       from users
      order by email`;
   return json(res, 200, { count: rows.length, users: rows });

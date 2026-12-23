@@ -94,6 +94,7 @@ public class MainActivity extends Activity {
     private Switch switchDesk;
     private TextView txtDesk;
     private TextView txtTrack;
+    private int txtTrackColor;
     private EditText editDial;
     private Spinner spinnerCallSim;
     private TextView lblCallFrom;
@@ -181,6 +182,7 @@ public class MainActivity extends Activity {
         switchDesk = (Switch) findViewById(R.id.switchDesk);
         txtDesk = (TextView) findViewById(R.id.txtDesk);
         txtTrack = (TextView) findViewById(R.id.txtTrack);
+        txtTrackColor = txtTrack.getCurrentTextColor();
         editDial = (EditText) findViewById(R.id.editDial);
         spinnerCallSim = (Spinner) findViewById(R.id.spinnerCallSim);
         lblCallFrom = (TextView) findViewById(R.id.lblCallFrom);
@@ -317,6 +319,10 @@ public class MainActivity extends Activity {
             DeskCallService.start(this);
         }
         refreshDeskUi();
+        if (Tracking.isOn(this) && !askingPerms && !Tracking.recSetupSeen(this)) {
+            // Agents who switched tracking on before v5.5 see the setup screen once too.
+            showRecordingSetup(false);
+        }
         if (Tracking.isOn(this)) {
             AutoUploadService.scheduleTracking(this);
             // ON means everything is automatic: if a permission was taken away
@@ -547,6 +553,9 @@ public class MainActivity extends Activity {
                 if (on) {
                     AutoUploadService.scheduleTracking(MainActivity.this);
                     askTrackingPermissions();
+                    if (!askingPerms && !Tracking.recSetupSeen(MainActivity.this)) {
+                        showRecordingSetup(false);
+                    }
                     Toast.makeText(MainActivity.this, "Tracking ON", Toast.LENGTH_SHORT).show();
                 } else {
                     Toast.makeText(MainActivity.this, "Tracking OFF", Toast.LENGTH_SHORT).show();
@@ -1116,7 +1125,110 @@ public class MainActivity extends Activity {
         if (on && !askingPerms && !RecordingFinder.allowed(this)) {
             sb.append("\nAllow audio access so recordings can be uploaded.");
         }
+        boolean recWarn = false;
+        if (st != null && on && st.recordingsMissing > 0) {
+            recWarn = true;
+            sb.append("\n\u26A0 ").append(st.recordingsMissing)
+                    .append(" call(s) today have NO recording. Turn on Auto call recording"
+                            + " in your phone's Phone app settings.");
+        } else if (st != null && on && Boolean.FALSE.equals(st.phoneRecords)) {
+            recWarn = true;
+            sb.append("\n\u26A0 No call recording found on this phone in the last 7 days."
+                    + " Auto call recording is probably OFF.");
+        }
         txtTrack.setText(sb.toString());
+        txtTrack.setTextColor(recWarn ? 0xFFC62828 : txtTrackColor);
+        if (st != null && on) {
+            int warned = Tracking.recWarned(this);
+            if (st.recordingsMissing < warned) {
+                Tracking.setRecWarned(this, st.recordingsMissing); // a new day
+            } else if (st.recordingsMissing > warned) {
+                Tracking.setRecWarned(this, st.recordingsMissing);
+                showRecordingSetup(true);
+            }
+        }
+    }
+
+    private boolean recDialogShowing;
+
+    /**
+     * Android lets no app switch on call recording or record calls itself, so this
+     * explains where the phone's own setting is and opens the phone's call settings.
+     */
+    private void showRecordingSetup(boolean missing) {
+        if (recDialogShowing || isFinishing()) {
+            return;
+        }
+        recDialogShowing = true;
+        String msg = (missing
+                ? "A connected call has no recording. The phone's own call recorder is off,"
+                        + " so nothing can be uploaded.\n\n"
+                : "Recordings are uploaded from the phone's own call recorder. Android does"
+                        + " not let this app switch it on, so please do it once now:\n\n")
+                + "1. Tap \"Open phone settings\" (or open the Phone / Dialer app > \u22EE > Settings).\n"
+                + "2. Open \"Call recording\".\n"
+                + "3. Turn on \"Auto record\" / \"Record all calls\".\n"
+                + "4. Make a short test call.\n\n"
+                + "Samsung: Phone > \u22EE > Settings > Record calls > Auto record calls.\n"
+                + "Xiaomi / Redmi / Poco: Phone > \u22EE > Settings > Call recording > Record calls automatically.\n"
+                + "Oppo / Realme / OnePlus / Vivo: Phone > \u22EE > Settings > Call recording > Auto record all calls.";
+        new AlertDialog.Builder(this)
+                .setTitle(missing ? "Recording not found" : "Turn on call recording")
+                .setMessage(msg)
+                .setCancelable(false)
+                .setPositiveButton("Open phone settings", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        recDialogShowing = false;
+                        openCallSettings();
+                    }
+                })
+                .setNegativeButton("It is ON", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        recDialogShowing = false;
+                        Tracking.setRecSetupSeen(MainActivity.this);
+                    }
+                })
+                .setNeutralButton("Later", new DialogInterface.OnClickListener() {
+                    public void onClick(DialogInterface d, int which) {
+                        recDialogShowing = false;
+                    }
+                })
+                .show();
+    }
+
+    /** The phone's call settings, else its dialer app, else a hint. */
+    private void openCallSettings() {
+        Intent[] tries = new Intent[2];
+        tries[0] = new Intent("android.telecom.action.SHOW_CALL_SETTINGS");
+        tries[1] = null;
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                android.telecom.TelecomManager tm =
+                        (android.telecom.TelecomManager) getSystemService(TELECOM_SERVICE);
+                String pkg = tm == null ? null : tm.getDefaultDialerPackage();
+                if (pkg != null) {
+                    tries[1] = getPackageManager().getLaunchIntentForPackage(pkg);
+                }
+            }
+        } catch (Throwable ignored) {
+            // fall through to the hint
+        }
+        for (int i = 0; i < tries.length; i++) {
+            if (tries[i] == null) {
+                continue;
+            }
+            try {
+                tries[i].addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(tries[i]);
+                Toast.makeText(this, "Find \"Call recording\" and turn on auto record.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            } catch (Throwable ignored) {
+                // try the next one
+            }
+        }
+        Toast.makeText(this, "Open the Phone app > Settings > Call recording.",
+                Toast.LENGTH_LONG).show();
     }
 
     @Override
@@ -1246,6 +1358,9 @@ public class MainActivity extends Activity {
             }
             refreshPermissionUi();
             refreshTrackUi(null);
+            if (Tracking.isOn(this) && !Tracking.recSetupSeen(this)) {
+                showRecordingSetup(false);
+            }
             simsLoaded = false;
             reload();
             syncTracked();

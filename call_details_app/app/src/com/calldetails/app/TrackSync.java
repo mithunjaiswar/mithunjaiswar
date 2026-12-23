@@ -22,6 +22,8 @@ final class TrackSync {
     private static final long SETTLE_MS = 20L * 1000L;
     /** Stop looking for a recording this long after the call. */
     private static final long GIVE_UP_MS = 3L * 3600L * 1000L;
+    /** v5.5: no recording this long after a connected call means auto call recording is off. */
+    private static final long WARN_MS = 10L * 60L * 1000L;
 
     static final class Stats {
         int attempts;
@@ -29,6 +31,10 @@ final class TrackSync {
         int sentNow;
         int recordingsNow;
         int recordingsDone;
+        /** Connected tracked calls today with no recording 10+ minutes after the call. */
+        int recordingsMissing;
+        /** False when the phone saved no call recording at all in 7 days; null = cannot tell. */
+        Boolean phoneRecords;
         String problem;
         boolean unauthorised;
     }
@@ -136,6 +142,8 @@ final class TrackSync {
         }
 
         // Recordings, only for calls the server already has.
+        Set<String> missing = Tracking.recMissing(ctx);
+        int missingBefore = countToday(tracked, missing, todayStart);
         if (!RecordingFinder.allowed(ctx)) {
             st.problem = st.problem != null ? st.problem : "Allow audio access to upload recordings.";
         } else {
@@ -150,8 +158,12 @@ final class TrackSync {
                 String out = uploadRecording(ctx, session, r, k);
                 if ("done".equals(out)) {
                     rec.add(k);
+                    missing.remove(k);
                     st.recordingsNow++;
                 } else if ("none".equals(out)) {
+                    if (now - end > WARN_MS) {
+                        missing.add(k); // still looked for until GIVE_UP_MS
+                    }
                     if (now - end > GIVE_UP_MS) {
                         rec.add(k); // no recording was ever saved for this call
                     }
@@ -162,16 +174,37 @@ final class TrackSync {
             }
         }
         for (int i = 0; i < tracked.size(); i++) {
-            if (tracked.get(i).dateMillis >= todayStart && rec.contains(key(tracked.get(i)))
+            String tk = key(tracked.get(i));
+            if (tracked.get(i).dateMillis >= todayStart && rec.contains(tk) && !missing.contains(tk)
                     && tracked.get(i).durationSec > 0) {
                 st.recordingsDone++;
             }
         }
         Tracking.saveKeys(ctx, sent, rec);
+        Tracking.saveMissing(ctx, missing);
+        st.recordingsMissing = countToday(tracked, missing, todayStart);
+        st.phoneRecords = RecordingFinder.phoneRecordsCalls(ctx, 7);
+        if (st.recordingsMissing > missingBefore) {
+            Notifier.show(ctx, "Call recording not found",
+                    st.recordingsMissing + " call(s) today have no recording. Turn on Auto call"
+                            + " recording in your phone's Phone app settings (Settings > Call"
+                            + " recording > Record all calls).");
+        }
         String when = new SimpleDateFormat("h:mm a", Locale.US).format(new Date());
         Tracking.setStatus(ctx, "Last sync " + when
                 + (st.problem != null ? " — " + st.problem : ""));
         return st;
+    }
+
+    private static int countToday(List<CallRecord> tracked, Set<String> missing, long todayStart) {
+        int n = 0;
+        for (int i = 0; i < tracked.size(); i++) {
+            CallRecord r = tracked.get(i);
+            if (r.dateMillis >= todayStart && r.durationSec > 0 && missing.contains(key(r))) {
+                n++;
+            }
+        }
+        return n;
     }
 
     /** "done", "none" (no file found yet) or a problem to show. */

@@ -22,6 +22,10 @@ final class Tracking {
     private static final String K_WINDOWS = "windows";
     private static final String K_SENT = "sent_keys";
     private static final String K_REC = "rec_done";
+    // v5.5: connected calls whose recording the phone never saved (auto call recording off).
+    private static final String K_NOREC = "rec_missing";
+    private static final String K_REC_SETUP = "rec_setup_seen";
+    private static final String K_REC_WARNED = "rec_warned_count";
     private static final String K_STATUS = "status";
     private static final long KEEP_MS = 8L * 24L * 3600L * 1000L;
     private static final int MAX_KEYS = 3000;
@@ -109,6 +113,32 @@ final class Tracking {
 
     static Set<String> recDone(Context ctx) {
         return new HashSet<String>(p(ctx).getStringSet(K_REC, new HashSet<String>()));
+    }
+
+    static Set<String> recMissing(Context ctx) {
+        return new HashSet<String>(p(ctx).getStringSet(K_NOREC, new HashSet<String>()));
+    }
+
+    static void saveMissing(Context ctx, Set<String> missing) {
+        p(ctx).edit().putStringSet(K_NOREC, trim(missing)).apply();
+    }
+
+    /** True once the agent has seen the "turn on auto call recording" screen. */
+    static boolean recSetupSeen(Context ctx) {
+        return p(ctx).getBoolean(K_REC_SETUP, false);
+    }
+
+    static void setRecSetupSeen(Context ctx) {
+        p(ctx).edit().putBoolean(K_REC_SETUP, true).apply();
+    }
+
+    /** How many missing recordings the agent was last warned about, so a warning shows once. */
+    static int recWarned(Context ctx) {
+        return p(ctx).getInt(K_REC_WARNED, 0);
+    }
+
+    static void setRecWarned(Context ctx, int n) {
+        p(ctx).edit().putInt(K_REC_WARNED, n).apply();
     }
 
     static void saveKeys(Context ctx, Set<String> sent, Set<String> rec) {

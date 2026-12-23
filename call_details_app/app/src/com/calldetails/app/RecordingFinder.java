@@ -123,6 +123,40 @@ final class RecordingFinder {
         return best;
     }
 
+    /**
+     * True when the phone has saved at least one call recording in the last
+     * {@code days} days. False means the phone's auto call recording is most
+     * likely off. Null when it cannot tell (no audio permission).
+     */
+    static Boolean phoneRecordsCalls(Context ctx, int days) {
+        if (!allowed(ctx)) {
+            return null;
+        }
+        long fromS = System.currentTimeMillis() / 1000L - days * 24L * 3600L;
+        boolean q = Build.VERSION.SDK_INT >= 29;
+        String pathCol = q ? "relative_path" : MediaStore.MediaColumns.DATA;
+        String[] proj = {MediaStore.MediaColumns.DISPLAY_NAME, pathCol};
+        Cursor c = null;
+        try {
+            c = ctx.getContentResolver().query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, proj,
+                    MediaStore.MediaColumns.DATE_MODIFIED + " >= ?",
+                    new String[]{String.valueOf(fromS)}, null);
+            while (c != null && c.moveToNext()) {
+                String hay = (str(c.getString(1)) + "/" + str(c.getString(0))).toLowerCase(Locale.ROOT);
+                if (hay.contains("call")) {
+                    return Boolean.TRUE;
+                }
+            }
+            return Boolean.FALSE;
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+    }
+
     private static String digits(String s) {
         if (s == null) {
             return "";
