@@ -1,0 +1,1 @@
+SELECT DISTINCT ca.driver_id FROM car_allocation ca JOIN fleet_car_team fct ON fct.car_id = ca.car_id AND fct.end_date IS NULL JOIN fleet_team ft ON ft.id = fct.team_id WHERE ca.deallocation_id IS NULL AND ca.deactivation_date IS NULL AND ft.loc_id IN (93, 108)
