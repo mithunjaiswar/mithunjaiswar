@@ -5,7 +5,7 @@ import pandas as pd
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
 from sqlalchemy import func, or_, select
 
-from .. import importers
+from .. import brokers, importers
 from ..db import upsert
 from ..engines import fundamentals as F
 from ..engines import indicators as I
@@ -19,7 +19,7 @@ from ..security import Ctx, current, throttle
 r = APIRouter(prefix="/api")
 NONE = lambda x, n=2: None if x is None or pd.isna(x) or not np.isfinite(x) else round(float(x), n)  # noqa: E731
 SECTORS = ["NIFTY BANK", "NIFTY IT", "NIFTY AUTO", "NIFTY PHARMA", "NIFTY FMCG", "NIFTY METAL", "NIFTY REALTY", "NIFTY ENERGY", "NIFTY MEDIA", "NIFTY PSU BANK", "NIFTY FINANCIAL SERVICES", "NIFTY HEALTHCARE INDEX", "NIFTY CONSUMER DURABLES", "NIFTY OIL & GAS"]
-MAIN = ["NIFTY 50", "NIFTY BANK", "NIFTY NEXT 50", "NIFTY MIDCAP 100", "NIFTY SMALLCAP 100", "NIFTY 500", "INDIA VIX"]
+MAIN = ["NIFTY 50", "SENSEX", "NIFTY BANK", "NIFTY NEXT 50", "NIFTY MIDCAP 100", "NIFTY SMALLCAP 100", "NIFTY 500", "INDIA VIX"]
 
 
 def ins_or_404(db, s) -> Instrument:
@@ -64,7 +64,7 @@ def overview(c: Ctx = Depends(current)):
     bands = store.kv_get(db, "bands", {}) or {}
     return dict(empty=False, feed=live.feed_status(db, c.user.id), indices=[x for n in MAIN if (x := idx_card(db, n))], sectors=[x for n in SECTORS if (x := idx_card(db, n))], breadth=scanner.breadth(db), universe="NIFTY 500",
                 gainers=[row(*x) for x in sorted(big, key=lambda x: -x[1]["day"])[:8]], losers=[row(*x) for x in sorted(big, key=lambda x: x[1]["day"])[:8]], active=[row(*x) for x in sorted(big, key=lambda x: -(x[1]["vol_ratio"] or 0))[:8]],
-                circuits=dict(date=bands.get("date"), upper=sum(v == "H" for v in bands.get("hits", {}).values()), lower=sum(v == "L" for v in bands.get("hits", {}).values())), sensex="SENSEX: BSE ka index feed free/authorised roop mein available nahi mila, isliye yahan nahi dikhaya gaya.")
+                circuits=dict(date=bands.get("date"), upper=sum(v == "H" for v in bands.get("hits", {}).values()), lower=sum(v == "L" for v in bands.get("hits", {}).values())), sensex=None if db.scalar(select(IndexPrice.name).where(IndexPrice.name == "SENSEX").limit(1)) else "SENSEX ka data BSE ki official file se market data update ke saath aayega.")
 
 
 @r.get("/market/heatmap")
@@ -85,11 +85,16 @@ def candles(symbol: str, tf: str = "1d", ha: bool = False, ind: str = "", c: Ctx
     is_idx = db.scalar(select(IndexPrice.name).where(IndexPrice.name == symbol).limit(1)) is not None
     src, kind = "NSE EOD files (split/bonus adjusted)", "eod"
     if tf in INTRA:
-        if is_idx or not live.yahoo_enabled(db, c.user.id):
+        qb = brokers.quote_broker(db, c.user.id)
+        own = bool(qb and qb.broker == "indmoney" and not is_idx)
+        if is_idx or not (own or live.yahoo_enabled(db, c.user.id)):
             raise HTTPException(409, "Intraday candles ke liye live/delayed data source chahiye. Settings → Data sources mein on karein, ya broker ka paid data plan connect karein.")
         ins_or_404(db, symbol)
         try:
-            rows = live.yahoo_chart(symbol + ".NS", *INTRA[tf])
+            rows = brokers.ind_candles(db, c.user.id, symbol, {"1h": 60, "4h": 60}.get(tf) or int(INTRA[tf][0][:-1]), {"1mo": 28, "3mo": 56, "6mo": 84}.get(INTRA[tf][1], 7)) if own else []
+            own = bool(rows)
+            if not rows and live.yahoo_enabled(db, c.user.id):
+                rows = live.yahoo_chart(symbol + ".NS", *INTRA[tf])
         except Exception as e:  # noqa: BLE001
             raise HTTPException(502, "Delayed data provider abhi jawab nahi de raha. Thodi der baad try karein.") from e
         df = pd.DataFrame(rows)
@@ -98,7 +103,7 @@ def candles(symbol: str, tf: str = "1d", ha: bool = False, ind: str = "", c: Ctx
         df.index = pd.to_datetime(df.pop("time") + 19800, unit="s")        # chart axis in IST
         if tf in ("3m", "4h"):
             df = I.resample(df, "3min" if tf == "3m" else "4h")
-        src, kind = "Yahoo Finance (unofficial, delayed)", "delayed"
+        src, kind = ("INDmoney", "live") if own else ("Yahoo Finance (unofficial, delayed)", "delayed")
     elif tf in ("1d", "1w", "1M"):
         df = store.index_history(db, symbol) if is_idx else store.history(db, ins_or_404(db, symbol).symbol)
         if df.empty:

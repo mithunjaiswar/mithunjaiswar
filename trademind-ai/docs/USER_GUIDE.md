@@ -16,6 +16,16 @@ Upar **Demo** button dabayein. Imaginary portfolio aata hai, lekin prices asli p
 3. **Holdings** file bhi daalein: app dono ko mila kar farq dikhata hai.
 4. Deposit/withdrawal **My Portfolio** mein add karein, tabhi XIRR aur cash sahi aata hai.
 
+Contract note PDF bhi chalta hai (password ho to box mein daalein). Preview ko PDF se zaroor milayein.
+
+### INDmoney jodna
+1. Demo mode band karein, phir **Settings → Brokers → INDmoney** kholein.
+2. **Get access token** link se indstocks.com par login karein aur token banayein.
+3. Token app mein paste karein → **Save** → **Sync now**. Token kisi ko, chat mein bhi, na dein.
+4. Live prices chahiye to **Use for live prices** on karein.
+
+Token agle din subah 7 baje expire hota hai; tab **New token** se naya daalein. Sync sirf aaj ke trades laata hai, isliye purane trades ke liye ek baar tradebook import karein.
+
 Wahi file dobara daalne par duplicate trade nahi bante.
 
 ## 4. Roz ka istemal
@@ -29,9 +39,10 @@ Wahi file dobara daalne par duplicate trade nahi bante.
 App band ho to automation nahi chalti. Agli baar kholne par chhoota hua data khud aa jaata hai.
 
 ## 5. Yaad rakhein
-- Prices **din ke ant ke** hain, live nahi. Screen par hamesha date aur source likha hota hai.
+- Prices **din ke ant ke** hain, live nahi (jab tak INDmoney ya Kite live prices on na hon). Screen par hamesha date aur source likha hota hai.
 - "—" ka matlab data uplabdh nahi hai. Ye zero nahi hai.
 - Signals aur backtest padhai ke liye hain, profit ki guarantee nahi.
+- F&O ka hisaab alag rehta hai (**Open Positions** aur **Profit and Loss**), equity total mein nahi judta.
 - App koi order nahi bhej sakta.
 
 ## 6. Suraksha

@@ -1,4 +1,4 @@
-"""Alert rules and notification delivery. In-app is always on; email/Telegram only after the user configures AND enables them."""
+"""Alert rules and notification delivery. In-app is always on; email/Telegram/push only after the user configures AND enables them."""
 import logging
 import os
 import smtplib
@@ -28,12 +28,16 @@ def notify(ctx, title, body="", level="info", link="", dedupe=None) -> bool:
         return False
     ctx.add(Notification, title=title[:200], body=body, level=level, link=link, dedupe=key)
     if ctx.space == "real":
-        deliver(ctx.setting("channels"), title, body)
+        deliver(ctx.setting("channels"), title, body, ctx, link)
     return True
 
 
-def deliver(ch: dict, title, body):
+def deliver(ch: dict, title, body, ctx=None, link=""):
     out = {}
+    if ctx is not None:
+        from .. import push
+        if sent := push.send(ctx.db, ctx.user.id, title, body, link):      # only browsers the user switched on
+            out["push"] = sent
     if ch.get("email_on") and ch.get("email") and os.getenv("SMTP_HOST"):
         try:
             m = EmailMessage()

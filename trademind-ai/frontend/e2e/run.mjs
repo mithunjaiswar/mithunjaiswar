@@ -107,6 +107,31 @@ const F = {
   async "valuation, sensitivity and candle lesson"(p) { await p.goto(URL_ + "/stock/TCS"); await ready(p); for (const t of ["Real value", "Fundamentals", "Risk", "Peers", "Dividends and events"]) { await p.getByRole("tab", { name: t }).click(); await p.waitForTimeout(400); } await p.goto(URL_ + "/academy/morning_star"); await ready(p); await p.getByRole("button", { name: "Next lesson" }).or(p.getByRole("link", { name: "Next lesson" })).first().click(); await p.waitForFunction(() => !location.pathname.endsWith("morning_star")); },
   async "reports, CSV and encrypted backup download"(p) { await p.goto(URL_ + "/reports"); await ready(p); let w = p.waitForEvent("download"); await p.getByRole("button", { name: "All trades" }).click(); await w; await p.getByRole("button", { name: "Create weekly review" }).click(); await p.waitForTimeout(1500); await p.goto(URL_ + "/settings?tab=backup"); await ready(p); await p.getByLabel("Backup passphrase").first().fill("e2e passphrase"); w = p.waitForEvent("download"); await p.getByRole("button", { name: "Download" }).click(); await w; },
   async "chart table view and full screen"(p) { await p.goto(URL_ + "/pnl"); await ready(p); await p.getByRole("button", { name: /table/i }).first().click(); await p.locator("main table").first().waitFor(); await p.getByRole("button", { name: /full/i }).nth(1).click(); await p.waitForTimeout(300); await p.keyboard.press("Escape"); },
+  async "F&O trades: import, manual, P&L, delete"(p) {
+    await p.goto(URL_ + "/settings?tab=import"); await ready(p);
+    const buffer = Buffer.from("symbol,trade_date,exchange,segment,trade_type,quantity,price,trade_id\nNIFTY26D2225700CE,2026-12-18,NSE,FO,buy,65,120,F1\nNIFTY27JAN26000CE,2026-12-21,NSE,FO,sell,65,150,F2\n");
+    await p.getByLabel("Choose file").setInputFiles({ name: "fo.csv", mimeType: "text/csv", buffer }); await p.getByRole("button", { name: "Preview" }).click(); await p.getByText(/2 F&O trades hain/).waitFor();
+    await p.getByRole("button", { name: "Import 2 rows" }).click(); await p.getByText("Import ho gaya.").waitFor({ timeout: 40000 }); await p.getByRole("link", { name: "Dekhein" }).click(); await p.waitForURL("**/positions"); await ready(p);
+    const row = p.getByRole("row", { name: /NIFTY27JAN26000CE/ }); await row.waitFor(); if (!/Not limited/.test(await row.innerText())) throw Error("short option risk not shown");
+    await p.getByRole("button", { name: "Add F&O trade" }).click(); let d = p.getByRole("dialog"); await d.getByLabel("Contract").fill("NIFTY27JAN99999CE"); await d.getByLabel(/Quantity/).fill("65"); await d.getByLabel(/Price/).fill("5"); await d.getByLabel("Date").fill("2026-12-21"); await d.getByRole("button", { name: "Save" }).click(); await d.locator("[role=alert]").waitFor(); p.errs.length = 0; await p.keyboard.press("Escape");
+    await p.goto(URL_ + "/pnl"); await ready(p); await p.getByRole("row", { name: /NIFTY26D2225700CE.*expiry/ }).waitFor();
+    await p.goto(URL_ + "/positions"); await ready(p); await p.getByRole("button", { name: "All F&O trades" }).click(); d = p.getByRole("dialog").first();
+    for (let i = 2; i > 0; i--) { await d.getByRole("button", { name: /Delete|Remove/ }).first().click(); await p.getByRole("dialog").last().getByRole("button", { name: /^(Delete|Remove|Yes)/ }).last().click(); await p.waitForTimeout(700); }
+    await d.getByText("No F&O trades").waitFor();
+  },
+  async "contract note PDF preview"(p) {
+    await p.goto(URL_ + "/settings?tab=import"); await ready(p); await p.getByLabel("Choose file").setInputFiles(new URL("contract-note.pdf", import.meta.url).pathname); await p.getByLabel(/PDF password/).waitFor(); await p.getByRole("button", { name: "Preview" }).click();
+    await p.getByRole("row", { name: /TCS.*BUY.*10.*101.5/ }).waitFor(); await p.getByRole("row", { name: /INFY.*SELL.*4.*250/ }).waitFor();
+  },
+  async "IPO documents and quarterly results"(p) {
+    await p.goto(URL_ + "/ipo"); await ready(p); const a = p.locator("main").getByRole("link", { name: "Open", exact: true }).first(); await a.waitFor(); if (!/^https:\/\/(nsearchives\.nseindia\.com|www\.sebi\.gov\.in)\//.test(await a.getAttribute("href"))) throw Error("odd link");
+    await p.goto(URL_ + "/calendar"); await ready(p); await p.getByRole("heading", { name: "Latest quarterly results" }).waitFor(); if (!/companies so far/.test(await p.locator("main").innerText())) throw Error("no results");
+  },
+  async "INDmoney card explains itself, notifications box, SENSEX"(p) {
+    await p.goto(URL_ + "/settings?tab=brokers"); await ready(p); await p.getByRole("heading", { name: /INDmoney/ }).waitFor(); if (await p.getByRole("link", { name: "Get access token" }).first().getAttribute("href") === null) throw Error("no token link");
+    await p.goto(URL_ + "/alerts"); await ready(p); await p.getByText("Browser and phone notifications").waitFor(); if (await p.getByRole("button", { name: "Turn on for this device" }).isDisabled()) throw Error("push button disabled on localhost");
+    await p.goto(URL_ + "/market"); await ready(p); await p.getByRole("heading", { name: "SENSEX" }).waitFor();
+  },
   async "phone menu"(p) { await p.setViewportSize({ width: 390, height: 844 }); await p.goto(URL_); await ready(p); await p.getByRole("button", { name: /menu/i }).click(); await p.getByRole("link", { name: "Paper Trading" }).click(); await p.waitForURL("**/paper"); },
 };
 const pool = async (jobs, n) => { const q = [...jobs]; await Promise.all(Array.from({ length: n }, async () => { while (q.length) await q.shift()(); })); };

@@ -5,6 +5,7 @@ import { api, day, inr, NA, num, pct, today, useAct, useApi, type Any } from "..
 import { bars, Chart, treemap } from "../charts";
 import { useQuotes } from "../live";
 import { NewsRow, PnLpct } from "../parts";
+import { LatestResults } from "./extra";
 import { Badge, biasTone, Btn, Card, Check, cx, Del, Empty, Err, Fold, Grid, Inp, Load, Note, Page, RecordForm, Risk, Sel, Spark, Sym, Table, Tabs, Watch, type Col } from "../ui";
 
 const px = (k: string, l: string): Col => ({ k, label: l, r: true, f: (x) => <PnLpct v={x[k]} /> });
@@ -16,7 +17,7 @@ export function Market() {
   return (
     <Page title="Live Market" sub={q.data?.feed ? `${q.data.feed.market.label} · ${q.data.feed.provider} · data of ${day(q.data.feed.last_eod)}` : undefined}>
       <Load q={q} h={420}>{(d) => d.empty ? <Card><Empty title="No market data yet" action={<Link to="/settings?tab=health"><Btn kind="pri">Start download</Btn></Link>} /></Card> : <>
-        {d.feed.kind === "eod" && <Note tone="warn">Ye NSE ke official closing prices hain, live nahi. Live quotes ke liye Zerodha Kite Connect ka paid data plan ya delayed feed Settings mein on karein. {d.sensex}</Note>}
+        {d.feed.kind === "eod" && <Note tone="warn">Ye NSE ke official closing prices hain, live nahi. Live quotes ke liye INDmoney (free API), Zerodha Kite Connect ka paid data plan ya delayed feed Settings mein on karein. {d.sensex}</Note>}
         <Grid cols="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">{d.indices.map((i: Any) => <Link key={i.name} to={`/charts/${encodeURIComponent(i.name)}`} className="rounded-xl border border-line bg-card p-4 hover:border-mute"><div className="flex justify-between gap-2"><div><h2 className="text-xs text-mute">{i.name}</h2><p className="num text-xl font-semibold">{num(i.close)}</p><PnLpct v={i.day} /></div><Spark data={i.spark} w={110} h={44} /></div><p className="num mt-2 flex gap-3 text-[11px] text-mute"><span>1W {pct(i.w1)}</span><span>1M {pct(i.m1)}</span><span>1Y {pct(i.y1)}</span>{i.pe && <span>P/E {num(i.pe)}</span>}</p></Link>)}</Grid>
         <div className="grid gap-4 xl:grid-cols-3">
           <Card className="xl:col-span-2" title={`Movers in ${d.universe}`} right={<Tabs label="Movers" value={t} onChange={setT} tabs={[["gainers", "Gainers"], ["losers", "Losers"], ["active", "Unusual volume"]]} />}><Table key={t} label="Movers" cols={mover} rows={d[t]} keyOf={(x) => x.symbol} /></Card>
@@ -130,6 +131,7 @@ export function Calendar() {
         {Object.entries(by).map(([dt, ev]) => <Card key={dt} title={<>{new Date(dt + "T00:00").toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}{dt === today() && <> <Badge tone="pri">Today</Badge></>}</>}><ul className="divide-y divide-line/60">{ev.map((e, i) => <li key={i} className="flex items-center gap-3 py-2 text-[13px]"><span className="w-28 shrink-0"><Badge tone={e.kind === "macro" || e.kind === "holiday" ? "warn" : e.mine ? "pri" : "mute"}>{KN[e.kind] || e.kind}</Badge></span>{e.symbol && <Link className="shrink-0 font-semibold hover:text-pri-ink" to={`/stock/${e.symbol}`}>{e.symbol}</Link>}<span className="min-w-0 flex-1">{e.title}</span><span className="hidden text-[11px] text-mute sm:block">{e.source}</span>{e.id && <Del path={`/calendar/${e.id}`} what={e.title} />}</li>)}</ul></Card>)}
         {!l.length && <Card><Empty title="No events for this filter" /></Card>}</>; }}</Load>
       {add && <RecordForm path="/calendar" title="Add event" init={{ date: today() }} onClose={() => setAdd(false)} fields={[{ k: "date", label: "Date", type: "date" }, { k: "title", label: "Event", hint: "e.g. CPI release, US Fed decision" }]} />}
+      <LatestResults />
     </Page>
   );
 }

@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 
 import pandas as pd
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -18,7 +19,8 @@ from ..engines import finance as FN
 from ..engines import journal as J
 from ..market import amfi, live, store
 from ..market.calendar import now_ist
-from ..models import SCOPED, Alert, BrokerConn, BrokerHolding, CashFlow, FinanceItem, FinanceTxn, Goal, Instrument, IpoEntry, JobRun, Journal, MFHolding, MFNav, Notification, PaperAccount, Report, Trade, Watch
+from ..models import SCOPED, Alert, BrokerConn, BrokerHolding, CashFlow, FinanceItem, FinanceTxn, FoTrade, Goal, Instrument, IpoEntry, JobRun, Journal, MFHolding, MFNav, Notification, PaperAccount, Report, Trade, Watch
+from .more import fetch_fo_prices
 from ..security import Ctx, audit, current, decrypt, encrypt, throttle
 
 r = APIRouter(prefix="/api")
@@ -236,12 +238,12 @@ def dividends(c: Me):
 
 # ---------- imports ----------
 @r.post("/import/{kind}")
-async def import_file(kind: Literal["tradebook", "holdings", "bank", "mutualfund"], c: Me, file: UploadFile = File(...), commit: bool = Form(False)):
-    raw = await file.read()
+async def import_file(kind: Literal["tradebook", "holdings", "bank", "mutualfund"], c: Me, file: UploadFile = File(...), commit: bool = Form(False), password: str = Form("", max_length=100)):
+    raw, fos = await file.read(), []
     try:
-        rows = importers.read_table(raw, file.filename or "")
+        rows = await run_in_threadpool(importers.read_table, raw, file.filename or "", password, kind)
         if kind == "tradebook":
-            out, errs = importers.parse_tradebook(rows, importers.Resolver(c.db))
+            out, errs, fos = await run_in_threadpool(importers.parse_tradebook, rows, importers.Resolver(c.db), "contract note" if raw[:4] == b"%PDF" else "import", importers.FoResolver())
         elif kind == "holdings":
             out, errs = importers.parse_holdings(rows, importers.Resolver(c.db))
         elif kind == "bank":
@@ -260,6 +262,11 @@ async def import_file(kind: Literal["tradebook", "holdings", "bank", "mutualfund
         dup = len(out) - len(new)
     else:
         m, new = (BrokerHolding if kind == "holdings" else MFHolding), out
+    fo_all = len(fos)
+    if fos:
+        have = set(c.db.scalars(select(FoTrade.dedupe).where(FoTrade.user_id == c.user.id, FoTrade.space == c.space)))
+        fos = [x for x in fos if x["dedupe"] not in have]
+        dup += fo_all - len(fos)
     if kind in ("tradebook", "holdings"):
         known = set(c.db.scalars(select(Instrument.symbol)))
         unk = sorted({x["symbol"] for x in out} - known)
@@ -275,11 +282,13 @@ async def import_file(kind: Literal["tradebook", "holdings", "bank", "mutualfund
                     o.units, o.invested = x["units"], x["invested"]
                     new.remove(x)
                     dup += 1
-        c.db.add_all([m(user_id=c.user.id, space=c.space, **x) for x in new])
+        c.db.add_all([m(user_id=c.user.id, space=c.space, **x) for x in new] + [FoTrade(user_id=c.user.id, space=c.space, **x) for x in fos])
         c.db.commit()
-        audit(c.db, "import", f"{kind}: {len(new)} new, {dup} existing", c.user.id)
-    show = [{k: v for k, v in x.items() if k != "dedupe"} for x in new[:50]]
-    return dict(kind=kind, committed=commit, parsed=len(out), new=len(new), existing=dup, errors=errs[:50], error_count=len(errs), unknown_symbols=unk[:30], preview=show)
+        if fos:
+            await run_in_threadpool(fetch_fo_prices)
+        audit(c.db, "import", f"{kind}: {len(new) + len(fos)} new, {dup} existing", c.user.id)
+    show = [{k: v for k, v in x.items() if k != "dedupe"} for x in new[:50]] + [dict(symbol=x["contract"], exchange=x["exchange"], side=x["side"], qty=x["qty"], price=x["price"], date=x["date"], time=x["time"], source=x["source"], expiry=x["expiry"]) for x in fos[:50]]
+    return dict(kind=kind, committed=commit, parsed=len(out) + fo_all, new=len(new) + len(fos), fo_new=len(fos), pdf=raw[:4] == b"%PDF", existing=dup, errors=errs[:50], error_count=len(errs), unknown_symbols=unk[:30], preview=show)
 
 
 # ---------- brokers ----------
@@ -310,11 +319,11 @@ def broker_save(b: str, c: Me, body: dict = Body(...)):
         cur["quotes"] = bool(body["quotes"])
     if any(not cur.get(k) for k in need):
         raise HTTPException(422, "Sab fields bharein: " + ", ".join(need))
-    if x:
-        x.secret = encrypt(cur)
-        c.db.commit()
-    else:
-        c.add(BrokerConn, broker=b, secret=encrypt(cur))
+    x = x or c.add(BrokerConn, broker=b, secret=encrypt(cur))
+    x.secret = encrypt(cur)
+    if body.get("access_token"):
+        x.status, x.message = "saved", "Naya token save ho gaya. Ab Sync now dabayein."
+    c.db.commit()
     audit(c.db, "broker_saved", b, c.user.id)
     return dict(ok=True)
 
@@ -328,10 +337,11 @@ def broker_del(b: str, c: Me):
 
 
 @r.get("/brokers/callback")
-def broker_cb(state: str = "", request_token: str = "", code: str = ""):
-    """The broker redirects here cross-site, so the Strict cookie is absent. Hand over to the app, which finishes with auth."""
+def broker_cb(state: str = "", request_token: str = "", code: str = "", auth_token: str = ""):
+    """The broker redirects here cross-site, so the Strict cookie is absent. Hand over to the app, which finishes with auth.
+    Values travel in the URL fragment: browsers never send that part to a server or put it in a Referer."""
     from urllib.parse import urlencode
-    return RedirectResponse("/broker-finish?" + urlencode(dict(state=state, code=request_token or code)), 302)
+    return RedirectResponse("/broker-finish#" + urlencode(dict(state=state, code=request_token or code or auth_token)), 302)
 
 
 @r.get("/brokers/{b}/login")
@@ -374,7 +384,7 @@ def broker_sync(b: str, c: Me):
         raise HTTPException(409, str(e)) from e
     except Exception as e:  # noqa: BLE001
         raise HTTPException(502, "Broker se data nahi mila. Thodi der baad try karein.") from e
-    c.set_setting(f"pos_{b}", reports.jsonable(dict(positions=out["positions"], funds=out["funds"], at=utcnow().isoformat() + "Z")))
+    c.set_setting(f"pos_{b}", reports.jsonable(dict(positions=out["positions"], funds=out["funds"], us=out.get("us"), at=utcnow().isoformat() + "Z")))
     return out
 
 
@@ -537,7 +547,7 @@ def alert_check(c: Me):
 @r.post("/alerts/run/test")
 def alert_test(c: Me):
     throttle(f"test:{c.user.id}", 5, 600)
-    return alerts.deliver(c.setting("channels"), "Test notification", "TradeMind AI se test message.") or dict(note="Koi external channel configured aur on nahi hai. In-app notifications chal rahe hain.")
+    return alerts.deliver(c.setting("channels"), "Test notification", "TradeMind AI se test message.", c) or dict(note="Koi external channel configured aur on nahi hai. In-app notifications chal rahe hain.")
 
 
 @r.get("/notifications")

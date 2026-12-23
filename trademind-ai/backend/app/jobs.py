@@ -10,7 +10,7 @@ from sqlalchemy import delete, select, update
 from .config import IST
 from .db import SessionLocal, utcnow
 from .engines import patterns, scanner
-from .market import amfi, news, store
+from .market import amfi, extra, news, store
 from .market.calendar import is_trading_day, now_ist, status
 from .models import JobRun, PaperAccount, User
 from .security import Ctx
@@ -65,6 +65,11 @@ def eod(days=None):
     with SessionLocal() as db:
         after = store.last_date(db)
         fresh = after != before or not scanner.snapshots(db)
+    for fn in (extra.bse_update, extra.fo_update):       # extra files: a failure here must not stop the main run
+        try:
+            msg += " | " + fn()
+        except Exception as e:  # noqa: BLE001
+            msg += f" | {fn.__name__} FAILED {type(e).__name__}"
     if fresh and after:
         progress["eod"] = dict(done=1, total=1, day="analysis")
         msg += " | " + scanner.snapshot_all()
@@ -109,7 +114,7 @@ def intraday():
     return user_jobs()
 
 
-JOBS = {"eod": eod, "news": news.update, "mf": amfi.update, "premarket": lambda: user_jobs("premarket"), "alerts": user_jobs, "weekly": lambda: user_jobs("weekly"), "intraday": intraday}
+JOBS = {"eod": eod, "news": news.update, "results": extra.results_update, "ipo": extra.offers_update, "bse": extra.bse_update, "fo": extra.fo_update, "mf": amfi.update, "premarket": lambda: user_jobs("premarket"), "alerts": user_jobs, "weekly": lambda: user_jobs("weekly"), "intraday": intraday}
 
 
 def start():
@@ -123,6 +128,8 @@ def start():
     for h, m in ((18, 45), (20, 15), (22, 30)):      # NSE publishes in the evening; later runs are no-ops when done
         add("eod", True, day_of_week="mon-fri", hour=h, minute=m)
     add("news", hour="7-23", minute="*/20")
+    add("results", hour="8-23", minute="4-59/6")      # the feed lists only the newest 20 filings
+    add("ipo", hour="9,14,20", minute=10)
     add("mf", hour=23, minute=15)
     add("weekly", day_of_week="sat", hour=10, minute=0)
     sched.start()
@@ -131,6 +138,8 @@ def start():
     if ld is None or ld < now_ist().date() - timedelta(days=1):       # first start, or the computer was off
         spawn("eod")
     spawn("news")
+    spawn("ipo")
+    spawn("results")
 
 
 def spawn(name, *a):

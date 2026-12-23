@@ -30,4 +30,4 @@ Broker redirect URL: `<TM_PUBLIC_URL>/api/brokers/callback`
 Check current prices before buying.
 
 ## Credentials you may add (none are needed to start)
-Zerodha API key and secret · Upstox API key and secret · Dhan client ID and token · `ANTHROPIC_API_KEY` · SMTP details · `TELEGRAM_BOT_TOKEN` · domain and server
+INDmoney access token (daily) · Angel One API key · Groww access token · Zerodha API key and secret · Upstox API key and secret · Dhan client ID and token · `ANTHROPIC_API_KEY` · SMTP details · `TELEGRAM_BOT_TOKEN` · domain and server

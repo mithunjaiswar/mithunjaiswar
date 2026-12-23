@@ -108,6 +108,22 @@ class Fundamental(Base):
     source: Mapped[str] = col(String(60))
 
 
+class FoPrice(Base):
+    """Daily row of the official F&O bhavcopy, kept only for contracts someone in this app traded."""
+    __tablename__ = "fo_prices"
+    contract: Mapped[str] = col(String(60), primary_key=True)
+    date: Mapped[Date] = col(primary_key=True)
+    underlying: Mapped[str] = col(String(40))
+    expiry: Mapped[Date]
+    strike: Mapped[float | None]
+    opt: Mapped[str | None] = col(String(2))
+    close: Mapped[float | None]
+    settle: Mapped[float | None]
+    spot: Mapped[float | None]
+    oi: Mapped[float | None]
+    lot: Mapped[int | None]
+
+
 class Snapshot(Base):
     __tablename__ = "snapshots"
     symbol: Mapped[str] = col(String(40), primary_key=True)
@@ -201,6 +217,50 @@ class Trade(Scoped, Base):
     source: Mapped[str] = col(String(30), default="manual")
     dedupe: Mapped[str] = col(String(64))
     __table_args__ = (UniqueConstraint("user_id", "space", "dedupe"),)
+
+
+class FoTrade(Scoped, Base):
+    """Futures and options are kept apart from equity: different charges, expiry and risk."""
+    __tablename__ = "fo_trades"
+    contract: Mapped[str] = col(String(60), index=True)
+    underlying: Mapped[str] = col(String(40))
+    expiry: Mapped[Date]
+    strike: Mapped[Decimal | None] = col(Money)
+    opt: Mapped[str | None] = col(String(2))
+    exchange: Mapped[str] = col(String(5), default="NSE")
+    side: Mapped[str] = col(String(4))
+    qty: Mapped[Decimal] = col(Money)
+    price: Mapped[Decimal] = col(Money)
+    date: Mapped[Date] = col(index=True)
+    time: Mapped[str | None] = col(String(8))
+    charges: Mapped[Decimal | None] = col(Money)
+    order_id: Mapped[str | None] = col(String(40))
+    source: Mapped[str] = col(String(30), default="import")
+    dedupe: Mapped[str] = col(String(64))
+    __table_args__ = (UniqueConstraint("user_id", "space", "dedupe"),)
+
+
+class FundPortfolio(Scoped, Base):
+    """One line of a fund's monthly portfolio disclosure, uploaded by the user."""
+    __tablename__ = "fund_portfolios"
+    fund: Mapped[str] = col(String(200), index=True)
+    isin: Mapped[str] = col(String(20))
+    name: Mapped[str] = col(String(200))
+    industry: Mapped[str] = col(String(120), default="")
+    pct: Mapped[Decimal] = col(Money)
+    code: Mapped[str | None] = col(String(12))         # the matching AMFI scheme the user holds, if any
+
+
+class PushSub(Base):
+    """A browser that asked for push alerts. Belongs to a device, so it is not part of backups."""
+    __tablename__ = "push_subs"
+    id: Mapped[int] = col(primary_key=True)
+    user_id: Mapped[int] = col(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    endpoint: Mapped[str] = col(String(1000), unique=True)
+    p256dh: Mapped[str] = col(String(200))
+    auth: Mapped[str] = col(String(100))
+    device: Mapped[str] = col(String(120), default="")
+    created_at: Mapped[datetime] = col(default=utcnow)
 
 
 class CashFlow(Scoped, Base):
@@ -423,5 +483,5 @@ class Setting(Scoped, Base):
     __table_args__ = (UniqueConstraint("user_id", "space", "key"),)
 
 
-SCOPED = [Trade, CashFlow, BrokerHolding, MFHolding, FinanceItem, FinanceTxn, NetWorthPoint, Goal, Watch, IpoEntry,
+SCOPED = [Trade, FoTrade, FundPortfolio, CashFlow, BrokerHolding, MFHolding, FinanceItem, FinanceTxn, NetWorthPoint, Goal, Watch, IpoEntry,
           Alert, Notification, Journal, Strategy, BacktestRun, Report, Setting]

@@ -13,7 +13,7 @@ from . import config, jobs
 from .db import SessionLocal, init_db
 from .market import live
 from .models import User
-from .routes import auth, market, me, trade
+from .routes import auth, market, me, more, trade
 from .security import COOKIE, session_user
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -62,7 +62,7 @@ async def guard(req: Request, nxt):
     return res
 
 
-for m in (auth, market, me, trade):
+for m in (auth, market, more, me, trade):
     app.include_router(m.r)
 
 

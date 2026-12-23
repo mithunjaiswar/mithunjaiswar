@@ -5,6 +5,7 @@ import { api, day, inr, NA, num, pct, short, today, useAct, useApi, type Any } f
 import { bars, Chart, line } from "../charts";
 import { Donut } from "../parts";
 import { Badge, Btn, Card, Del, Empty, Err, Grid, Inp, Load, Meter, Note, Num, Page, PnL, RecordForm, Risk, Sel, Sym, Table, Tabs, Tile, useDebounced, useToast, type F } from "../ui";
+import { IpoDocs, Overlap } from "./extra";
 import { Listings } from "./market";
 
 const Edit = ({ on }: { on: () => void }) => <Btn kind="bare" aria-label="Edit" className="!px-2" onClick={on}><Pencil size={14} /></Btn>;
@@ -98,8 +99,9 @@ const IPO: F[] = [{ k: "name", label: "Company" }, { k: "symbol", label: "NSE sy
 export function Ipo() {
   const q = useApi("/ipo"), n = useApi("/new-listings"), [f, setF] = useState<Any>(null);
   return (
-    <Page title="IPO Tracker" sub="Your applications, and how recently listed companies have done since. Open/upcoming IPO subscription data has no free official feed, so it is not shown." actions={<Btn kind="pri" onClick={() => setF({ status: "applied", applied_on: today() })}><Plus size={14} />Add application</Btn>}>
+    <Page title="IPO Tracker" sub="Offer documents as they are filed, your applications, and how recently listed companies have done since." actions={<Btn kind="pri" onClick={() => setF({ status: "applied", applied_on: today() })}><Plus size={14} />Add application</Btn>}>
       <Card title="Your applications"><Load q={q}>{(l) => <Table label="IPO applications" rows={l} empty="No applications recorded" cols={[{ k: "name", label: "Company", f: (x) => <><b>{x.name}</b>{x.symbol && <Sym s={x.symbol} />}</> }, { k: "status", label: "Status", f: (x) => <Badge tone={x.status === "not allotted" ? "down" : x.status === "applied" ? "warn" : "up"}>{x.status}</Badge> }, { k: "applied_on", label: "Applied", f: (x) => day(x.applied_on) }, { k: "issue_price", label: "Issue", r: true, f: (x) => num(x.issue_price) }, { k: "blocked", label: "Applied for", r: true, f: (x) => inr(x.blocked, 0) }, { k: "qty_allotted", label: "Allotted", r: true, f: (x) => x.qty_allotted ?? NA }, { k: "price", label: "Price", r: true, f: (x) => num(x.price) }, { k: "gain", label: "Gain", r: true, f: (x) => <PnL v={x.gain} p={x.gain_pct} /> }, ACT("/ipo", (x) => x.name, setF)]} />}</Load></Card>
+      <IpoDocs />
       <Listings q={n} />
       {f && <RecordForm path="/ipo" title={f.id ? "Edit application" : "Add application"} init={f} fields={IPO} onClose={() => setF(null)} />}
     </Page>
@@ -110,11 +112,12 @@ export function Funds() {
   const q = useApi("/mf"), [t, setT] = useState(""), d = useDebounced(t, 300), s = useApi(d.trim().length > 2 ? `/mf/search?q=${encodeURIComponent(d)}` : null), [code, setCode] = useState<Any>(null), [f, setF] = useState<Any>(null);
   const form: F[] = [{ k: "units", label: "Units", type: "number" }, { k: "invested", label: "Amount invested ₹", type: "number" }, { k: "folio", label: "Folio label", opt: true }];
   return (
-    <Page title="Mutual Funds" sub="Official AMFI NAVs. Portfolio overlap needs monthly fund holdings, which have no free feed, so it is not shown." actions={<Link to="/settings?tab=import"><Btn><Upload size={14} />Import statement</Btn></Link>}>
+    <Page title="Mutual Funds" sub="Official AMFI NAVs. Overlap is worked out from the monthly portfolio file of each AMC." actions={<Link to="/settings?tab=import"><Btn><Upload size={14} />Import statement</Btn></Link>}>
       <Load q={q}>{(m) => <><Grid cols="sm:grid-cols-3"><Tile label="Invested" value={inr(m.invested, 0)} /><Tile label="Current value" value={inr(m.value, 0)} /><Tile label="Gain" value={<PnL v={m.items.length ? m.value - m.invested : null} p={m.invested ? (m.value / m.invested - 1) * 100 : null} />} /></Grid>
         {m.missing.length > 0 && <Note tone="warn">NAV nahi mila: {m.missing.join(", ")}</Note>}
         <Card title="Your funds"><Table label="Funds" rows={m.items} empty="No funds added. Search below." onRow={(x) => setCode(x)} cols={[{ k: "name", label: "Fund", f: (x) => <><b className="block min-w-52 font-medium">{x.name}</b><span className="block text-[11px] text-mute">{x.category}</span></> }, { k: "units", label: "Units", r: true, f: (x) => num(x.units) }, { k: "nav", label: "NAV", r: true, f: (x) => <>{num(x.nav)}<span className="block text-[11px] text-mute">{day(x.nav_date)}</span></> }, { k: "invested", label: "Invested", r: true, f: (x) => inr(x.invested, 0) }, { k: "value", label: "Value", r: true, f: (x) => inr(x.value, 0) }, { k: "gain", label: "Gain", r: true, f: (x) => <PnL v={x.gain} p={x.gain_pct} /> }, { k: "a", label: "", f: (x) => <span className="flex justify-end" onClick={(e) => e.stopPropagation()}><Edit on={() => setF(x)} /><Del path={`/mf/${x.id}`} what={x.name} /></span> }]} /></Card></>}</Load>
       <Card title="Find a fund"><div className="max-w-lg"><Inp label="Fund name" value={t} onChange={setT} placeholder="e.g. nifty 50 index direct growth" /></div>{s.data && <div className="mt-3"><Table label="Search results" rows={s.data} keyOf={(x) => x.code} empty="No fund found" cols={[{ k: "name", label: "Fund", f: (x) => <>{x.name}<span className="block text-[11px] text-mute">{x.category}</span></> }, { k: "nav", label: "NAV", r: true, f: (x) => num(x.nav) }, { k: "date", label: "Date", f: (x) => day(x.date) }, { k: "a", label: "", f: (x) => <span className="flex justify-end gap-1"><Btn onClick={() => setCode(x)}>History</Btn><Btn onClick={() => setF({ code: x.code, name: x.name })}>Add</Btn></span> }]} /></div>}<div className="mt-2"><Err e={s.error} /></div></Card>
+      <Overlap mine={[...new Map<string, Any>((q.data?.items || []).map((x: Any) => [x.code, x])).values()]} />
       {code && <Nav x={code} close={() => setCode(null)} />}
       {f && <RecordForm path="/mf" title={f.name || "Fund"} init={f} fields={form} map={(v) => ({ ...v, code: f.code, folio: v.folio || "" })} onClose={() => setF(null)} />}
     </Page>

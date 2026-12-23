@@ -12,8 +12,10 @@ DEFAULT = {
     "exchange_nse_pct": "0.00307", "exchange_bse_pct": "0.00375",
     "sebi_pct": "0.0001", "stamp_delivery_buy_pct": "0.015", "stamp_intraday_buy_pct": "0.003",
     "gst_pct": "18", "dp_sell_flat": "15.34",
+    "fo_option_brokerage": "20", "fo_option_stt_sell_pct": "0.15", "fo_option_exchange_pct": "0.03553", "fo_option_exchange_bse_pct": "0.0325", "fo_option_stamp_buy_pct": "0.003", "fo_exercise_stt_pct": "0.15",
+    "fo_future_brokerage_pct": "0.03", "fo_future_stt_sell_pct": "0.05", "fo_future_exchange_pct": "0.00183", "fo_future_stamp_buy_pct": "0.002",
 }
-SOURCE = "Zerodha charge list (NSE equity), checked 23-Dec-2026. DP charge per scrip per sell day varies by broker."
+SOURCE = "Zerodha charge list (equity and F&O), checked 23-Dec-2026. DP charge per scrip per sell day varies by broker."
 
 
 def r2(x) -> D:
