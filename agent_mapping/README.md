@@ -45,3 +45,10 @@ When the user says "agent mapping", continue from here.
 ## 23-Dec: daily view in City_agent - [Manual]
 - Removed AH:BA (product split and city summary). Y:AG kept (Week_Allocations and Active_Pilots read them).
 - AH1:AP: this week Mon-Sun. AI2 = TODAY()-WEEKDAY(TODAY(),3) (Monday), next days +1. Rows 3+: COUNTIFS(Week_Allocations!U = agent B, Week_Allocations!A = that day). AP = week total, row 1 = day totals.
+
+## 23-Dec: Hyderabad = allocation username
+- week.sql now returns alloc_username (analytics.ssot_alloc_dealloc_full.username) as column M; registry row 81 updated, clear range M5000.
+- Week_Allocations: inserted column M; formulas now N Team .. W Final Agent ID.
+- R Status: Hyderabad with a username = "Hyd - allocation user"; S Split Group blank for it; V Final Agent = M (username).
+- City_agent: 5 columns had been deleted by the user, so refs shifted (id = N, Team = T, City|Team = U, pool = V, pool key = Z). Product split removed; daily view now AC:AK.
+- Registry rows 80/81 fail on GSHEET with 403: the runner's service account has no edit access to this sheet. Loaded 21-22 Dec by hand (876 rows).
