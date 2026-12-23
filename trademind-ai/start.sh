@@ -5,9 +5,11 @@ cd "$(dirname "$0")"
 PY=$(command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3 || true)
 [ -n "$PY" ] && "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11 ya naya install karein: https://www.python.org/downloads/"; exit 1; }
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
-[ -d backend/.venv ] || "$PY" -m venv backend/.venv
+backend/.venv/bin/python -m pip --version >/dev/null 2>&1 || "$PY" -m venv --clear backend/.venv
 if ! cmp -s backend/requirements.txt backend/.venv/installed.txt; then
-  backend/.venv/bin/python -m pip install -q -r backend/requirements.txt && cp backend/requirements.txt backend/.venv/installed.txt
+  echo "Packages install ho rahe hain, kuch minute lagenge..."
+  backend/.venv/bin/python -m pip install -q --disable-pip-version-check -r backend/requirements.txt || { echo; echo "Packages install nahi hue. Upar likha error dekhein (internet bhi check karein), phir dobara chalayein."; exit 1; }
+  cp backend/requirements.txt backend/.venv/installed.txt
 fi
 if [ ! -f frontend/dist/index.html ] || [ -n "$(find frontend/src frontend/public frontend/index.html -newer frontend/dist/index.html -print -quit)" ]; then
   command -v npm >/dev/null || { echo "Node.js 22 ya naya install karein: https://nodejs.org/"; exit 1; }
