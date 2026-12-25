@@ -12,3 +12,7 @@
 - Use IST (UTC+5:30) for date and time.
 - Reminders are NOT tasks. Things the user will do themselves later ("remind", "main baad m karunga", e.g. sharing a sheet)
   go in db collection `reminders`: path `reminders/r<YYYYMMDD>-<short-slug>`, fields title, date, time (IST), by.
+
+## Sheet colour coding (always, unless the user asks for something else)
+- Use a simple 3-colour gradient scale: low = red, mid = white, high = green.
+- No fixed red/yellow/green threshold bands.
