@@ -2,6 +2,24 @@
 # Mac / Linux: ./start.sh, or ./start.sh phone to open it from a phone on the same Wi-Fi (needs Python 3.11+ and, the first time, Node 22+)
 set -euo pipefail
 cd "$(dirname "$0")"
+if [ "${1:-}" = icon ]; then          # Mac: put double-click files on the Desktop
+  mk() {
+    { echo '#!/bin/bash'; printf 'cd %q || { echo "TradeMind folder nahi mila. Folder hataya ho to icon dobara banayein."; read -r; exit 1; }\n' "$PWD"; cat <<EOF
+U=http://localhost:${PORT:-8000}
+if curl -sf -o /dev/null "\$U/healthz"; then echo "App pehle se chal raha hai."; open "\$U"; exit 0; fi
+( for i in {1..900}; do sleep 1; curl -sf -o /dev/null "\$U/healthz" && { open "\$U"; break; }; done ) &
+W=\$!
+bash start.sh $2
+kill \$W 2>/dev/null
+echo; echo "App band ho gaya. Ye window band kar sakte hain."
+EOF
+    } > "$HOME/Desktop/$1.command"
+    chmod +x "$HOME/Desktop/$1.command"
+  }
+  mk TradeMind ""; mk "TradeMind Phone" phone
+  echo "Desktop par ban gaye: TradeMind aur TradeMind Phone. Double-click karke kholein."
+  exit 0
+fi
 PY=$(command -v python3.13 || command -v python3.12 || command -v python3.11 || command -v python3 || true)
 [ -n "$PY" ] && "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 11))' || { echo "Python 3.11 ya naya install karein: https://www.python.org/downloads/"; exit 1; }
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
