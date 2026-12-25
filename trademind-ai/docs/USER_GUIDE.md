@@ -6,6 +6,9 @@
 3. Browser mein http://localhost:8000 kholein aur apna account banayein. Isi computer par setup code nahi chahiye; doosre device ya Docker se kholne par code server ke log mein dikhta hai.
 4. Pehli baar app NSE se 3 saal ka data download karta hai. Isme kai minute lagte hain; progress **Settings → System health** mein dikhta hai.
 
+### Phone par dekhna (same Wi-Fi)
+Mac/Linux par `./start.sh phone` chalayein aur dikhaya gaya QR code phone se scan karein. Pehle computer par account bana lein. Ye sirf ghar ke Wi-Fi par karein; computer on rehna chahiye.
+
 ## 2. Pehle Demo dekhein
 Upar **Demo** button dabayein. Imaginary portfolio aata hai, lekin prices asli purane NSE prices hain. Demo aur aapka real data kabhi mix nahi hota.
 
