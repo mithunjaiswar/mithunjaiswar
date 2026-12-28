@@ -21,6 +21,7 @@ act AS (
 )
 SELECT ca.*,
        fd.employee_id,
+       fcity.name AS city,
        ag.hrms_id AS agent_ef_id,
        ag.name    AS agent_name,
        CASE WHEN act.cw_active THEN 'Yes' ELSE 'No' END AS active_current_week,
@@ -28,5 +29,6 @@ SELECT ca.*,
        CASE WHEN act.cw_active OR act.lw_active THEN 'Active' ELSE 'Inactive' END AS active_cw_or_lw
 FROM collection_driver_agent ca
 LEFT JOIN fleet_driver fd     ON fd.id = ca.driver_id
+LEFT JOIN fleet_city fcity    ON fcity.id = fd.city_id
 LEFT JOIN everest_employee ag ON ag.id = ca.agent_id
 LEFT JOIN act                 ON act.driver_id = ca.driver_id
