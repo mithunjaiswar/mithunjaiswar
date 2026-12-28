@@ -1,6 +1,6 @@
 -- Zero & Low Deposit Monitoring Dashboard > Current_BadDebt (automation, output at A1 incl. header, 10 columns A:J).
 -- Same logic as Calling Masterlist V2.0 > Current_BadDebt (Raja's Monday query) + 0 deposit flag + last join.
--- Pilots     = this hisaab week of collections_bad_debt_mv, for_collections = 1 (one row per pilot, latest mv row).
+-- Pilots     = latest hisaab week in collections_bad_debt_mv up to this IST week (28-Dec fix: on Monday the new week is not loaded yet, so it used to fail), for_collections = 1 (one row per pilot, latest mv row).
 -- net_os     = total_os + total_collected_100_pct (negative = pilot owes).
 -- deposit    = week_end_deposit.
 -- bad_debt   = net_os + deposit when that is below 0 (owes more than the deposit), else 0.
@@ -10,24 +10,30 @@
 -- joined_at_0_deposit = latest New Join / Rejoin / Resurrection in the last 8 weeks had deposit 0 at the end of the join day
 --              (same rule as 0dp_raw: deposit now - deposits dated after the join day, at least the amount paid on allocation).
 -- Guard: fails (no write) if this week's mv has < 5000 pilots.
-WITH current_data AS MATERIALIZED (
+WITH wk AS MATERIALIZED (
+  SELECT MAX(m.hissab_week::date) AS w
+  FROM analytics.collections_bad_debt_mv m
+  WHERE m.for_collections = 1
+    AND m.hissab_week::date <= DATE_TRUNC('week', (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::date
+),
+current_data AS MATERIALIZED (
   SELECT DISTINCT ON (a.partner_etm)
     a.partner_etm AS partner_et_id, a.city, a.product_type,
     COALESCE(a.total_os, 0) + COALESCE(a.total_collected_100_pct, 0) AS net_os,
     COALESCE(a.week_end_deposit, 0) AS deposit
   FROM analytics.collections_bad_debt_mv a
-  WHERE a.hissab_week::date = DATE_TRUNC('week', CURRENT_DATE)::date AND a.for_collections = 1
+  WHERE a.hissab_week::date = (SELECT w FROM wk) AND a.for_collections = 1
   ORDER BY a.partner_etm, a.id DESC
 ),
 alloc AS MATERIALIZED (   -- has a car today
   SELECT DISTINCT s.employee_id AS etm FROM analytics.ssot_alloc_dealloc_full s
-  WHERE s.allocation_date::date <= CURRENT_DATE AND COALESCE(s.jama_date::date, DATE '9999-12-31') >= CURRENT_DATE
+  WHERE s.allocation_date::date <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date AND COALESCE(s.jama_date::date, DATE '9999-12-31') >= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
 ),
 attrition AS MATERIALIZED (
   SELECT DISTINCT s.employee_id AS partner_et_id
   FROM analytics.ssot_alloc_dealloc_full s
-  WHERE s.jama_date::date >= DATE_TRUNC('week', CURRENT_DATE)::date - 7
-    AND s.jama_date::date < DATE_TRUNC('week', CURRENT_DATE)::date
+  WHERE s.jama_date::date >= (SELECT w FROM wk) - 7
+    AND s.jama_date::date < (SELECT w FROM wk)
     AND NOT EXISTS (SELECT 1 FROM alloc al2 WHERE al2.etm = s.employee_id)
 ),
 lj AS MATERIALIZED (   -- latest join in the last 8 weeks
@@ -35,7 +41,7 @@ lj AS MATERIALIZED (   -- latest join in the last 8 weeks
     s.employee_id AS etm, s.allocation_date::date AS jd, s.category AS jtype, COALESCE(s.sd_amount, 0) AS sd_amount
   FROM analytics.ssot_alloc_dealloc_full s
   WHERE s.category IN ('New Join', 'Rejoin', 'Resurrection')
-    AND s.allocation_date >= DATE_TRUNC('week', CURRENT_DATE)::date - 49 AND s.allocation_date <= CURRENT_DATE
+    AND s.allocation_date >= (SELECT w FROM wk) - 49 AND s.allocation_date <= (NOW() AT TIME ZONE 'Asia/Kolkata')::date
   ORDER BY s.employee_id, s.allocation_date::date DESC, s.allocation_datetime DESC
 ),
 dep AS MATERIALIZED (

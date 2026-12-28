@@ -101,7 +101,7 @@ raw_v2 guards:
 - `collections_bad_debt_mv` last week ≥ 5,000 pilots
 
 Comms guards: live OS ≥ 5,000, active-car pilots ≥ 5,000, mvw ≥ 5,000, mv_deposits_raw ≥ 1,000,000 rows.
-Current_BadDebt guard: current_data ≥ 5,000 rows.
+Current_BadDebt guard: current_data ≥ 5,000 rows. Week used = latest hissab_week in the MV up to this IST week (28-Dec fix: on Monday the new week is not in the MV yet, and the old `DATE_TRUNC(week, CURRENT_DATE)` (UTC) made the guard fail with "division by zero").
 
 ### 3.2 Source tables used by the raw_v2 query
 
