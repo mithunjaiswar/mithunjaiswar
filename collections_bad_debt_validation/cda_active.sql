@@ -2,16 +2,22 @@ WITH wk AS (
   SELECT date_trunc('week', current_date)::date AS cw,
          (date_trunc('week', current_date) - interval '7 days')::date AS lw
 ),
+alloc AS (
+  SELECT c.driver_id,
+         c.allocation_date::date AS sd,
+         COALESCE(cd.date, current_date)::date AS ed
+  FROM car_allocation c
+  LEFT JOIN car_deallocation cd ON cd.id = c.deallocation_id
+  WHERE c.deactivation_date IS NULL
+),
 act AS (
-  SELECT s.employee_id,
-         bool_or(s.allocation_date <= current_date
-                 AND coalesce(s.jama_date, current_date) >= wk.cw) AS cw_active,
-         bool_or(s.allocation_date <= wk.lw + 6
-                 AND coalesce(s.jama_date, current_date) >= wk.lw) AS lw_active
-  FROM analytics.ssot_alloc_dealloc_base s
+  SELECT a.driver_id,
+         bool_or(a.sd <= current_date AND a.ed >= wk.cw) AS cw_active,
+         bool_or(a.sd <= wk.lw + 6 AND a.ed >= wk.lw) AS lw_active
+  FROM alloc a
   CROSS JOIN wk
-  WHERE coalesce(s.jama_date, current_date) >= wk.lw
-  GROUP BY s.employee_id
+  WHERE a.ed >= wk.lw
+  GROUP BY a.driver_id
 )
 SELECT ca.*,
        fd.employee_id,
@@ -23,4 +29,4 @@ SELECT ca.*,
 FROM collection_driver_agent ca
 LEFT JOIN fleet_driver fd     ON fd.id = ca.driver_id
 LEFT JOIN everest_employee ag ON ag.id = ca.agent_id
-LEFT JOIN act                 ON act.employee_id = fd.employee_id
+LEFT JOIN act                 ON act.driver_id = ca.driver_id
