@@ -19,9 +19,16 @@ act AS (
   WHERE a.ed >= wk.lw
   GROUP BY a.driver_id
 )
+,prod AS (
+  SELECT DISTINCT ON (m.partner_etm) m.partner_etm, m.product_type
+  FROM analytics.collections_bad_debt_mv m
+  WHERE m.hissab_week >= current_date - 60
+  ORDER BY m.partner_etm, m.hissab_week DESC
+)
 SELECT ca.*,
        fd.employee_id,
        fcity.name AS city,
+       prod.product_type,
        ag.hrms_id AS agent_ef_id,
        ag.name    AS agent_name,
        CASE WHEN act.cw_active THEN 'Yes' ELSE 'No' END AS active_current_week,
@@ -32,3 +39,4 @@ LEFT JOIN fleet_driver fd     ON fd.id = ca.driver_id
 LEFT JOIN fleet_city fcity    ON fcity.id = fd.city_id
 LEFT JOIN everest_employee ag ON ag.id = ca.agent_id
 LEFT JOIN act                 ON act.driver_id = ca.driver_id
+LEFT JOIN prod                ON prod.partner_etm = fd.employee_id
