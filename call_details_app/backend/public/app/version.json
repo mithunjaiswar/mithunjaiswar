@@ -1,9 +1,9 @@
 {
-  "version_code": 11,
-  "version_name": "5.5",
-  "apk_url": "/call-details-logs-v5.5.apk",
-  "sha256": "35112397ab40bb1145d382c9115887e35b41ab64fb62c8de820e606668e85e25",
+  "version_code": 12,
+  "version_name": "5.6",
+  "apk_url": "/call-details-logs-v5.6.apk",
+  "sha256": "4a59d7a782de4d627d89ad992a8f48ad5eec30f2d4cf049a30fc7f73bd5ae66a",
   "size": 142073,
-  "notes": "Recording check: setup screen to turn on phone call recording, warning when a call has no recording",
-  "published_at": "2026-12-23T05:30:55.381Z"
+  "notes": "New dispositions: Not connected and Other",
+  "published_at": "2026-12-28T02:42:54.951Z"
 }

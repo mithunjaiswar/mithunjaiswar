@@ -16,6 +16,8 @@ export const DISPOSITIONS = {
   dto: 'Interested in DTO',
   partial: 'Partial Payment',
   wrong_number: 'Wrong number',
+  not_connected: 'Not connected',
+  other: 'Other',
 };
 
 export function checkDisposition(b) {

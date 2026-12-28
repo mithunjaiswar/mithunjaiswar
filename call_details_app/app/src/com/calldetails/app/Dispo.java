@@ -16,9 +16,10 @@ import java.util.Set;
  */
 final class Dispo {
 
-    static final String[] CODES = {"will_pay", "own_now", "dto", "partial", "wrong_number"};
+    static final String[] CODES = {"will_pay", "own_now", "dto", "partial", "wrong_number",
+            "not_connected", "other"};
     static final String[] LABELS = {"He will pay", "Interested in Own Now", "Interested in DTO",
-            "Partial Payment", "Wrong number"};
+            "Partial Payment", "Wrong number", "Not connected", "Other"};
 
     private static final String PREFS = "dispo_prefs";
     private static final String K_SAVED = "saved";
