@@ -31,6 +31,14 @@ bd AS MATERIALIZED (
   WHERE b.partner_etm IN (SELECT employee_id FROM alloc)
   ORDER BY b.partner_etm, b.hissab_week DESC
 ),
+tr AS MATERIALIZED (
+  SELECT t.car_number, SUM(t.trips) AS trips
+  FROM fleet_dailytrip t
+  WHERE t.car_number IN (SELECT car_number FROM alloc)
+    AND t.date >= DATE_TRUNC('week', (NOW() AT TIME ZONE 'Asia/Kolkata')::date)::date
+    AND COALESCE(t.is_deleted, 0) = 0
+  GROUP BY t.car_number
+),
 cc AS MATERIALIZED (
   SELECT x.employee_id, COUNT(DISTINCT x.car_number) AS cars
   FROM analytics.ssot_alloc_dealloc_full x
@@ -49,7 +57,7 @@ SELECT
   COALESCE(g.agent_ef_id, '') AS agent_ef_id,
   COALESCE(g.agent_status, '') AS agent_status,
   COALESCE(cc.cars, 0) AS cars_with_partner,
-  COALESCE(ml.current_week_uber_trips, 0) AS uber_trips_this_week,
+  COALESCE(tr.trips, 0) AS uber_trips_this_week,
   COALESCE(a.product_type, '') AS product_type,
   TO_CHAR(NOW() AT TIME ZONE 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI') AS last_updated
 FROM alloc a
@@ -58,4 +66,5 @@ LEFT JOIN fleet_driver fd ON fd.id = a.driver_id
 LEFT JOIN ml ON ml.partner_et_id = a.employee_id
 LEFT JOIN bd ON bd.partner_etm = a.employee_id
 LEFT JOIN cc ON cc.employee_id = a.employee_id
+LEFT JOIN tr ON tr.car_number = a.car_number
 ORDER BY a.car_number
