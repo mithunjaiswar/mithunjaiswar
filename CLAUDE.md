@@ -15,6 +15,16 @@
 - Reminders are NOT tasks. Things the user will do themselves later ("remind", "main baad m karunga", e.g. sharing a sheet)
   go in db collection `reminders`: path `reminders/r<YYYYMMDD>-<short-slug>`, fields title, date, time (IST), by.
 
+## Tracker hub: queries and Monday steps (always do this)
+- The tracker is the user's single work hub. Besides tasks, keep these db collections up to date in the same artifact:
+  - `queries/r<registry row>` (or `queries/q<YYYYMMDD>-<slug>` for queries not in the registry): every query I create or change
+    for a dashboard/sheet. Fields: dashboard (sheet name), sheetId, tab, cell, regNo, regRow, run, schedule, owner, query (full SQL),
+    note (what changed, in English), session (IST date of this change, YYYY-MM-DD), by "Claude". Update `session` and `note` on every change.
+    For big queries use db_write_files with a JSON file under /home/user/mithunjaiswar/.trkdb/ (git-ignored).
+  - `monday/s<NN>`: the Monday refresh steps (order, section, sectionTitle, task, where, how, tables, dag, check, ok).
+    If the Monday process changes, update the step here too. Weekly ticks live in `mondayRuns/w<YYYYMMDD>` (written by the page).
+- Dashboard freshness is read live by the page from Dash_Update (sheet 1VtMSVD2nUsTjxGDiOvfV_r03oMxRKRW4_LOPzFdXmQI); keep that tab correct.
+
 ## Sheet colour coding (always, unless the user asks for something else)
 - Use a simple 3-colour gradient scale: low = red, mid = white, high = green.
 - No fixed red/yellow/green threshold bands.
