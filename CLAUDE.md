@@ -7,6 +7,11 @@
 - One document per task: path `tasks/t<YYYYMMDD>-<short-slug>`.
   Fields: title, status (todo=Open | doing=WIP | done=Closed | pipeline=Pipeline), priority (High | Normal | Low), project, due (YYYY-MM-DD or ""),
   note (sheet id / tab / link), date (IST, YYYY-MM-DD), time (IST, HH:MM), by ("Claude"), doneDate (when done).
+- Every task also needs `main` (the main task it belongs to; the page groups sub-tasks under it, day by day).
+  Reuse an existing main name: One Agent Dashboard, Agent mapping, Collection CRM & dispositions, Call Details / Recording app,
+  FT / F200 calling, Collections calling (Ameyo / Jarvis), Zero & Low Deposit Dashboard, Bad debt & India Collections,
+  Collections Monthly View, Collections SSOT, Central Car Recovery Dash, Cost of Recovery / COC,
+  Dashboard health (Dash_Update & registry), Goals & KPI, Task tracker, Other analysis. Make a new main only for a genuinely new project.
 - Add as `doing` when work starts, `update` to `done` with doneDate when finished (read the doc first for ifVersion).
 - Open follow-ups found during work go in as `todo`. The user adds pipeline items from the page.
 - Use IST (UTC+5:30) for date and time.
