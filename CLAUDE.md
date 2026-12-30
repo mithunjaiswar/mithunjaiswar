@@ -12,6 +12,9 @@
   FT / F200 calling, Collections calling (Ameyo / Jarvis), Zero & Low Deposit Dashboard, Bad debt & India Collections,
   Collections Monthly View, Collections SSOT, Central Car Recovery Dash, Cost of Recovery / COC,
   Dashboard health (Dash_Update & registry), Goals & KPI, Task tracker, Other analysis. Make a new main only for a genuinely new project.
+- Every task also needs `link`: the full URL of the working file (sheet with #gid of the tab, doc, app, Airflow DAG page),
+  so the user can open it from the tracker. If none, leave "" and the page falls back to the main task link (db `mains/<slug>`, fields name, link).
+  For a new main task, add its `mains` doc with the main file link.
 - Add as `doing` when work starts, `update` to `done` with doneDate when finished (read the doc first for ifVersion).
 - Open follow-ups found during work go in as `todo`. The user adds pipeline items from the page.
 - Use IST (UTC+5:30) for date and time.
