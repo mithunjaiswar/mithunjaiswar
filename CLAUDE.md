@@ -22,6 +22,8 @@
   so an old task is understandable later. Example: "One Agent Dashboard, Agent_Summary: added total conversions and ranking".
 - Reminders are NOT tasks. Things the user will do themselves later ("remind", "main baad m karunga", e.g. sharing a sheet)
   go in db collection `reminders`: path `reminders/r<YYYYMMDD>-<short-slug>`, fields title, date, time (IST), by.
+- Discussion topics / questions the user wants to discuss or note go in db collection `discussions`:
+  path `discussions/d<YYYYMMDD>-<short-slug>`, fields title, with (person, optional), notes, status (open | done), date, time (IST), by, doneDate.
 
 ## Tracker hub: queries and Monday steps (always do this)
 - The tracker is the user's single work hub. Besides tasks, keep these db collections up to date in the same artifact:
